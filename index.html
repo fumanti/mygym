@@ -23,12 +23,16 @@ input,select{min-height:42px;background:var(--bg);border:1px solid var(--ln);bor
 .mu{color:var(--mu);font-size:.9rem}
 #tm{font-size:4.2rem;font-variant-numeric:tabular-nums;text-align:center;margin:6px 0 0;font-weight:700}
 #ts{text-align:center;color:var(--mu);margin-bottom:8px}
-.set{display:grid;grid-template-columns:4.1rem 2.7rem 3.6rem minmax(0,1fr);gap:6px;align-items:center;border-top:1px solid var(--ln);padding:6px 0}
+.set{display:grid;grid-template-columns:4.1rem 2.7rem 3.6rem minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center;border-top:1px solid var(--ln);padding:6px 0}
+.set.c4{grid-template-columns:4.1rem 2.7rem 3.6rem minmax(0,1fr)}
 .set.h{border-top:0;padding:0 0 2px;color:var(--mu);font-size:.78rem}.set.h span:nth-child(2),.set.h span:nth-child(3){text-align:center}
 .set .r{text-align:right;white-space:nowrap;font-size:.9rem;font-variant-numeric:tabular-nums}
 .mini{width:100%;min-width:0;min-height:36px;padding:4px 2px;text-align:center;-moz-appearance:textfield;appearance:textfield}
 .mini::-webkit-inner-spin-button,.mini::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.hd button{padding:6px 12px;min-height:38px;font-size:.85rem;flex:0 0 auto}
+.grp{padding:0 12px}.ses{padding:12px 0}.ses+.ses{border-top:1px solid var(--ln)}
+.gd::first-letter{text-transform:uppercase}
+.gd .sc{color:var(--mu);font-weight:500}
 .dng{border-color:var(--rd);color:var(--rd);font-weight:700}
 nav{position:fixed;bottom:0;left:0;right:0;background:var(--sf);border-top:1px solid var(--ln);display:flex;padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;border:0;border-radius:0;background:none;padding:14px}nav .on{color:var(--ac)}
@@ -53,7 +57,7 @@ button:disabled,input:disabled,select:disabled{opacity:.4;cursor:not-allowed}
 <nav id="nav"></nav>
 <script>
 const K = 'allenamento-v1';
-const def = () => ({versione: 2, corrente: null, log: [], schede: [
+const def = () => migra({versione: 2, corrente: null, log: [], schede: [
   {id: 'gambe', nome: 'Gambe', es: [
     {id: 'squat', nome: 'Squat', tipo: 'classica', obiettivo: '3 × 10', alias: ['squat']},
     {id: 'rdl', nome: 'RDL', tipo: 'classica', obiettivo: '3 × 10', alias: ['rdl', 'stacco rumeno']}]},
@@ -72,6 +76,11 @@ function migra(x) {
     (x.log || []).forEach(l => { l.sets.forEach(s => s.peso = l.peso); f(l.sets); });
     if (x.corrente) { x.corrente.sets.forEach(s => s.peso = x.corrente.peso); f(x.corrente.sets); }
     x.versione = 2;
+  }
+  if (x.versione < 3) { /* v3: ordine delle schede Push - Pull - Gambe (le altre restano in coda) */
+    const o = ['push', 'pull', 'gambe'], rank = s => { const i = o.indexOf(s.id); return i < 0 ? 99 : i; };
+    x.schede = x.schede.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(a => a[0]);
+    x.versione = 3;
   }
   return x;
 }
@@ -94,16 +103,18 @@ const pesi = l => {
   const n = p.map(Number).filter(x => !isNaN(x));
   return p.length <= 4 || !n.length ? p.join('/') : Math.min(...n) + '–' + Math.max(...n); /* tante serie: solo l'intervallo, per non andare a capo */
 };
-const ripTxt = l => { const r = l.sets.map(s => s.rip); return r.every(x => x === r[0]) ? `${r.length} serie × ${r[0]} rip` : `${r.length} serie · ${r.join('/')} rip`; };
-const defRip = e => { const m = /×\s*(\d+)/.exec(e.obiettivo || ''); return m ? +m[1] : 10; };
+const ripTxt = l => { if (l.tipo === 'density') return `${l.sets[0].rip || 0} rip · Density`;
+  const r = l.sets.map(s => s.rip); return r.every(x => x === r[0]) ? `${r.length} serie × ${r[0]} rip` : `${r.length} serie · ${r.join('/')} rip`; };
+const durataD = e => e.durata || 300; /* Density: durata del timer in secondi (default 5 min) */
+const defRip = e => { if (e.tipo === 'density') return 0; const m = /×\s*(\d+)/.exec(e.obiettivo || ''); return m ? +m[1] : 10; };
 
 /* ---- audio e schermo ---- */
 let ac = null;
 function sblocca() { try { if (!ac || ac.state === 'closed') ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch (e) {} }
-function beep() {
+function beep(lungo) {
   try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) {}
   sblocca(); if (!ac) return;
-  const go = () => { const o = ac.createOscillator(), g = ac.createGain(); o.connect(g); g.connect(ac.destination); o.frequency.value = 880; g.gain.value = .5; o.start(); o.stop(ac.currentTime + .2); };
+  const go = () => { const o = ac.createOscillator(), g = ac.createGain(); o.connect(g); g.connect(ac.destination); o.frequency.value = lungo ? 1320 : 880; g.gain.value = .5; o.start(); o.stop(ac.currentTime + (lungo ? .7 : .2)); };
   if (ac.state === 'running') go(); else ac.resume().then(go).catch(() => {});
 }
 function provaSuono() {
@@ -125,6 +136,7 @@ function openEs(id) {
 }
 function startSet() {
   const c = D.corrente; if (!c || c.inCorso) return;
+  if (getEs(c.esId).tipo === 'density' && c.sets.length) return; /* Density: una serie sola */
   const L = c.sets[c.sets.length - 1], n = Date.now();
   if (L) L.pausaDopo = Math.round((n - L.fine) / 1000);
   c.sets.push({inizio: n, fine: null, rip: null, peso: c.peso, pausaDopo: null});
@@ -146,19 +158,26 @@ function setPeso(v) { const c = D.corrente; c.peso = v; if (c.inCorso) c.sets[c.
 function finish() {
   const c = D.corrente; if (!c) return;
   const sets = c.sets.filter(s => s.fine);
-  if (sets.length) D.log.push({id: 'l' + Date.now(), data: new Date().toISOString(), esId: c.esId, nome: getEs(c.esId).nome, peso: sets[sets.length - 1].peso, sets});
+  if (sets.length) D.log.push({id: 'l' + Date.now(), data: new Date().toISOString(), esId: c.esId, nome: getEs(c.esId).nome, tipo: getEs(c.esId).tipo, peso: sets[sets.length - 1].peso, sets});
   D.corrente = null; view = 'home'; save(); render(); schermoAcceso();
 }
 
 /* ---- timer ---- */
 /* quando suona l'avviso: 10x10 = inizio serie precedente + intervallo (default 120 s); classica = fine serie + intervallo, solo se impostato */
 function scadenza(e, L) {
+  if (e.tipo === 'density') return null;
   const p = e.tipo === '10x10' ? (e.pausa || 120) : (e.pausa || 0);
   return p ? (e.tipo === '10x10' ? L.inizio : L.fine) + p * 1000 : null;
 }
 function tick() {
   const c = D.corrente, m = $('#tm'), s = $('#ts'); if (!m || !c) return;
   const L = c.sets[c.sets.length - 1], e = getEs(c.esId), n = Date.now();
+  if (e.tipo === 'density') {
+    if (c.inCorso) { m.textContent = fmt(L.inizio + durataD(e) * 1000 - n); s.textContent = 'Density in corso · tempo rimasto'; }
+    else if (L) { m.textContent = fmt(L.fine - L.inizio); s.textContent = 'Density completata · controlla le ripetizioni'; }
+    else { m.textContent = fmt(durataD(e) * 1000); s.textContent = 'Pronto: dì “inizio serie”'; }
+    return;
+  }
   if (c.inCorso) { m.textContent = fmt(n - L.inizio); s.textContent = 'Serie ' + c.sets.length + ' in corso'; }
   else if (L) {
     m.textContent = fmt(n - L.fine); let t = 'Pausa dopo la serie ' + c.sets.length;
@@ -168,12 +187,20 @@ function tick() {
   } else { m.textContent = '00:00'; s.textContent = 'Pronto: dì “inizio serie”'; }
 }
 function controllaPausa() { /* gira in ogni schermata. Tre bip, uno al secondo, a -3, -2 e -1 secondi dalla scadenza */
-  const c = D.corrente; if (!c || c.inCorso || !c.sets.length) return;
-  const e = getEs(c.esId), L = c.sets[c.sets.length - 1], due = scadenza(e, L); if (!due) return;
-  const r = (due - Date.now()) / 1000, k = r <= 1 ? 3 : r <= 2 ? 2 : r <= 3 ? 1 : 0, fatti = c.bip || 0;
-  if (k <= fatti) return;
-  c.bip = k; save();
-  if (r > -1) beep(); /* se la scadenza è già passata da un po' (serie più lunga dell'intervallo) niente suono */
+  const c = D.corrente; if (!c || !c.sets.length) return;
+  const e = getEs(c.esId), L = c.sets[c.sets.length - 1], n = Date.now(), dens = e.tipo === 'density';
+  let due;
+  if (dens) { if (!c.inCorso) return; due = L.inizio + durataD(e) * 1000; }
+  else { if (c.inCorso) return; due = scadenza(e, L); }
+  if (!due) return;
+  const r = (due - n) / 1000, k = r <= 1 ? 3 : r <= 2 ? 2 : r <= 3 ? 1 : 0, fatti = c.bip || 0;
+  if (k > fatti) { c.bip = k; save(); if (r > -1) beep(); } /* scadenza già passata da un po': niente suono */
+  if (dens && n >= due) { /* il timer è finito: la serie si chiude all'istante esatto della scadenza */
+    const inp = $('#rip');
+    L.fine = due; L.rip = (inp && +inp.value) || 0; c.inCorso = false; save();
+    if (r > -1) beep(true);
+    render();
+  }
 }
 setInterval(() => { controllaPausa(); tick(); }, 100);
 
@@ -194,32 +221,47 @@ function vHome() {
   const banner = lock ? `<div class="card live-b"><span class="live"></span><b>${esc(getEs(cur.esId).nome)}</b> in corso · ${cur.sets.filter(x => x.fine).length} serie fatte<br><span class="mu">Gli altri esercizi sono bloccati finché non lo termini.</span><div style="height:8px"></div><button class="p" style="width:100%" onclick="view='ses';render()">Torna all’esercizio</button></div>` : '';
   const list = s.es.filter(e => !e.arch).map(e => {
     const l = lastLog(e.id), on = lock && cur.esId === e.id, off = lock && !on;
-    const info = l ? `Ultimo: ${pesi(l)} kg · totale ${fmt(durataTot(l))}` : 'Nessun dato';
+    const info = l ? (l.tipo === 'density' ? `Ultimo: ${pesi(l)} kg · ${l.sets[0].rip || 0} rip in ${fmt(durataTot(l))}` : `Ultimo: ${pesi(l)} kg · totale ${fmt(durataTot(l))}`) : 'Nessun dato';
     return `<button class="es ${on ? 'on' : ''}" onclick="openEs('${e.id}')" ${off ? 'disabled' : ''}><span><b>${esc(e.nome)}</b><br><span class="mu">${esc(e.obiettivo)} · ${info}</span></span><span>${on ? '<span class="live"></span>' : '›'}</span></button>`;
   }).join('');
   return `<h1>Allenamento</h1>${banner}<div class="row tabs" style="margin-bottom:12px">${tabs}</div>${list || '<p class="mu">Nessun esercizio in questa scheda.</p>'}`;
 }
 function vSes() {
   const c = D.corrente; if (!c) { view = 'home'; return vHome(); }
-  const e = getEs(c.esId), tot = e.tipo === '10x10' ? ' / 10' : '';
-  const sets = c.sets.map((s, i) => `<div class="set"><b>Serie ${i + 1}</b>${s.fine ? `<input class="mini" type="number" inputmode="numeric" aria-label="Ripetizioni serie ${i + 1}" value="${s.rip ?? ''}" onchange="eSet(${i},'rip',this.value)">` : '<span class="mu" style="text-align:center">–</span>'}<input class="mini" type="number" step="0.5" inputmode="decimal" aria-label="Peso serie ${i + 1} in kg" value="${esc(s.peso)}" onchange="eSet(${i},'peso',this.value)"><span class="mu r">${s.fine ? fmt(s.fine - s.inizio) : ''}${s.pausaDopo != null ? ' · ' + fmt(s.pausaDopo * 1000) : ''}</span></div>`).join('');
-  return `<h1>${esc(e.nome)}</h1><p class="mu">${esc(e.obiettivo)} · serie fatte: ${c.sets.filter(s => s.fine).length}${tot}</p>
+  const e = getEs(c.esId), dens = e.tipo === 'density', tot = e.tipo === '10x10' ? ' / 10' : '';
+  const sets = c.sets.map((s, i) => `<div class="set${dens ? ' c4' : ''}"><b>Serie ${i + 1}</b>${s.fine ? `<input class="mini" type="number" inputmode="numeric" aria-label="Ripetizioni serie ${i + 1}" value="${s.rip ?? ''}" onchange="eSet(${i},'rip',this.value)">` : '<span class="mu" style="text-align:center">–</span>'}<input class="mini" type="number" step="0.5" inputmode="decimal" aria-label="Peso serie ${i + 1} in kg" value="${esc(s.peso)}" onchange="eSet(${i},'peso',this.value)"><span class="mu r">${s.fine ? fmt(s.fine - s.inizio) : '—'}</span>${dens ? '' : `<span class="mu r">${s.pausaDopo != null ? fmt(s.pausaDopo * 1000) : '—'}</span>`}</div>`).join('');
+  return `<h1>${esc(e.nome)}</h1><p class="mu">${esc(e.obiettivo)} · ${dens ? 'timer ' + fmt(durataD(e) * 1000) : 'serie fatte: ' + c.sets.filter(s => s.fine).length + tot}</p>
   <div class="row"><div><label class="mu">Peso serie (kg)</label><input type="number" step="0.5" inputmode="decimal" value="${esc(c.peso)}" onchange="setPeso(this.value)"></div>
-  <div><label class="mu">Ripetizioni</label><input id="rip" type="number" inputmode="numeric" value="${defRip(e)}"></div></div>
+  <div><label class="mu">${dens ? 'Ripetizioni totali' : 'Ripetizioni'}</label><input id="rip" type="number" inputmode="numeric" value="${defRip(e) || ''}"></div></div>
   <div id="tm"></div><div id="ts"></div>
-  ${c.inCorso ? '<button class="big p" onclick="endSet()">Serie finita</button>' : '<button class="big p" onclick="startSet()">Inizio serie</button>'}
+  ${c.inCorso ? '<button class="big p" onclick="endSet()">' + (dens ? 'Termina ora' : 'Serie finita') + '</button>' : (dens && c.sets.length ? '<button class="big" disabled>Density completata</button>' : '<button class="big p" onclick="startSet()">Inizio serie</button>')}
   <div class="row"><button onclick="undo()">Annulla ultima</button><button onclick="finish()">Termina esercizio</button></div>
-  <h2>Serie di oggi</h2>${sets ? '<div class="set h"><span>Serie</span><span>Rip</span><span>Kg</span><span class="r">Durata · pausa</span></div>' + sets : '<p class="mu">Ancora nessuna serie.</p>'}`;
+  <h2>Serie di oggi</h2>${sets ? `<div class="set h${dens ? ' c4' : ''}"><span>Serie</span><span>Rip</span><span>Kg</span><span class="r">Durata</span>${dens ? '' : '<span class="r">Pausa</span>'}</div>` + sets : '<p class="mu">Ancora nessuna serie.</p>'}`;
 }
 const durataTot = l => { const a = l.sets[0], b = l.sets[l.sets.length - 1]; return a && b && b.fine ? b.fine - a.inizio : 0; };
 let delPend = null, delTimer = null;
 function vStoria() {
-  const opts = allEs().map(e => `<option value="${e.id}" ${hist === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
-  const rows = D.log.map((l, i) => [l, i]).filter(([l]) => !hist || l.esId === hist).reverse().slice(0, 40).map(([l, i]) => {
-    const d = new Date(l.data).toLocaleDateString('it-IT', {day: 'numeric', month: 'short'}), conf = delPend === i;
-    return `<div class="card"><div class="hd"><span><b>${esc((getEs(l.esId) || l).nome)}</b> <span class="mu">${d}</span></span><button class="${conf ? 'dng' : ''}" aria-label="${conf ? 'Conferma eliminazione' : 'Elimina sessione'}" onclick="delLog(${i})">${conf ? 'Conferma' : 'Elimina'}</button></div>${pesi(l)} kg · ${ripTxt(l)}<br><span class="mu">Tempo totale ${fmt(durataTot(l))}</span></div>`;
-  }).join('');
-  return `<h1>Storico</h1><select onchange="hist=this.value;delPend=null;render()"><option value="">Tutti gli esercizi</option>${opts}</select><div style="height:10px"></div>${rows || '<p class="mu">Ancora nessun allenamento registrato.</p>'}`;
+  const opts = D.schede.map(s => `<option value="${s.id}" ${hist === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('');
+  const schedaDi = id => D.schede.find(s => s.es.some(e => e.id === id));
+  const voci = D.log.map((l, i) => [l, i]).filter(([l]) => { if (!hist) return true; const s = schedaDi(l.esId); return !!s && s.id === hist; })
+    .sort((a, b) => new Date(b[0].data) - new Date(a[0].data)); /* più recenti prima */
+  /* una sola scheda per giorno: quella con più sessioni (a parità, quella iniziata prima) */
+  const conteggi = {}, schedaGiorno = {};
+  voci.forEach(([l]) => { const k = new Date(l.data).toDateString(), sc = schedaDi(l.esId); if (!sc) return; const c = conteggi[k] || (conteggi[k] = {}), x = c[sc.nome] || (c[sc.nome] = {n: 0, t: Infinity}); x.n++; x.t = Math.min(x.t, +new Date(l.data)); });
+  Object.keys(conteggi).forEach(k => { schedaGiorno[k] = Object.entries(conteggi[k]).sort((a, b) => b[1].n - a[1].n || a[1].t - b[1].t)[0][0]; });
+  let html = '', giorno = null;
+  voci.slice(0, 150).forEach(([l, i]) => {
+    const d = new Date(l.data), conf = delPend === i;
+    if (d.toDateString() !== giorno) {
+      if (giorno !== null) html += '</div>'; /* chiude il riquadro del giorno precedente */
+      giorno = d.toDateString();
+      const anno = d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined;
+      html += `<h2 class="gd">${esc(d.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long', year: anno}))}${schedaGiorno[giorno] ? `<span class="sc"> · ${esc(schedaGiorno[giorno])}</span>` : ''}</h2><div class="card grp">`;
+    }
+    html += `<div class="ses"><div class="hd"><b>${esc((getEs(l.esId) || l).nome)}</b><button class="${conf ? 'dng' : ''}" aria-label="${conf ? 'Conferma eliminazione' : 'Elimina sessione'}" onclick="delLog(${i})">${conf ? 'Conferma' : 'Elimina'}</button></div>${pesi(l)} kg · ${ripTxt(l)}<br><span class="mu">Tempo totale ${fmt(durataTot(l))}</span></div>`;
+  });
+  if (giorno !== null) html += '</div>';
+  return `<h1>Storico</h1><select onchange="hist=this.value;delPend=null;render()"><option value="">Tutte le schede</option>${opts}</select>${html || '<p class="mu">Ancora nessun allenamento registrato.</p>'}`;
 }
 /* due tocchi: Elimina, poi Conferma entro 4 secondi (nessun confirm() del browser, che in alcuni contesti è bloccato) */
 function delLog(i) {
@@ -234,10 +276,10 @@ function cardEs(e, s, ie, na, att) {
     <div class="row end"><div><label>Nome</label><input value="${esc(e.nome)}" onchange="ed('${e.id}','nome',this.value)" ${d}></div>
     <button class="sq" aria-label="Sposta su" onclick="muovi('${e.id}',-1)" ${off || ie === 0 ? 'disabled' : ''}>${CHU}</button>
     <button class="sq" aria-label="Sposta giù" onclick="muovi('${e.id}',1)" ${off || ie === na - 1 ? 'disabled' : ''}>${CHD}</button></div>
-    <div class="row"><div><label>Tipo</label><select onchange="ed('${e.id}','tipo',this.value)" ${d}><option value="classica" ${e.tipo === 'classica' ? 'selected' : ''}>Classica</option><option value="10x10" ${e.tipo === '10x10' ? 'selected' : ''}>10x10</option></select></div>
+    <div class="row"><div><label>Tipo</label><select onchange="ed('${e.id}','tipo',this.value);render()" ${d}><option value="classica" ${e.tipo === 'classica' ? 'selected' : ''}>Classica</option><option value="10x10" ${e.tipo === '10x10' ? 'selected' : ''}>10x10</option><option value="density" ${e.tipo === 'density' ? 'selected' : ''}>Density</option></select></div>
     <div><label>Obiettivo</label><input value="${esc(e.obiettivo)}" onchange="ed('${e.id}','obiettivo',this.value)" ${d}></div>
-    <div><label>Intervallo (s)</label><input type="number" inputmode="numeric" placeholder="nessuno" value="${e.pausa || (e.tipo === '10x10' ? 120 : '')}" onchange="ed('${e.id}','pausa',+this.value)" ${d}></div></div>
-    <p class="mu" style="margin:6px 0 0">Avviso sonoro: nel 10x10 scatta dopo questo tempo dall’inizio della serie precedente, nelle classiche dopo la fine della serie. Vuoto = nessun avviso.</p>
+    ${e.tipo === 'density' ? `<div><label>Durata timer (min)</label><input type="number" step="0.5" min="0.5" inputmode="decimal" value="${durataD(e) / 60}" onchange="ed('${e.id}','durata',Math.round((+this.value || 5) * 60))" ${d}></div>` : `<div><label>Intervallo (s)</label><input type="number" inputmode="numeric" placeholder="nessuno" value="${e.pausa || (e.tipo === '10x10' ? 120 : '')}" onchange="ed('${e.id}','pausa',+this.value)" ${d}></div>`}</div>
+    <p class="mu" style="margin:6px 0 0">Avviso sonoro: nel 10x10 scatta dopo questo tempo dall’inizio della serie precedente, nelle classiche dopo la fine della serie. Vuoto = nessun avviso. Density: una sola serie con timer fisso; negli ultimi 3 secondi 3 bip e un suono finale.</p>
     <label>Parole per la voce (separate da virgola)</label><input value="${esc((e.alias || []).join(', '))}" onchange="ed('${e.id}','alias',this.value.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean))" ${d}>
     <div class="row end"><div><label>Scheda</label><select onchange="sposta('${e.id}',this.value)" ${d}>${opts}</select></div>
     <button onclick="ed('${e.id}','arch',${!e.arch});render()">${off ? 'Ripristina' : 'Archivia'}</button></div></div>`;
@@ -297,6 +339,7 @@ function comando(t) {
   const rm = /(\d+)\s*(ripetizioni|rip|volte)/.exec(t);
   if (/ (finit[aoie]|fatt[aoe]|stop) /.test(t)) return endSet(rm ? +rm[1] : null);
   if (/ (inizio|inizia|inizi|vai|parto|parti|via|comincio) /.test(t)) return startSet();
+  if (rm && c && c.sets.length && !c.inCorso) { c.sets[c.sets.length - 1].rip = +rm[1]; save(); render(); return; }
   const cand = attive().flatMap(e => (e.alias || []).map(a => [a, e.id])).sort((a, b) => b[0].length - a[0].length);
   const hit = cand.find(([a]) => t.includes(' ' + a + ' '));
   if (hit) return openEs(hit[1]);
