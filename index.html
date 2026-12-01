@@ -57,7 +57,12 @@ button:disabled,input:disabled,select:disabled{opacity:.4;cursor:not-allowed}
 <nav id="nav"></nav>
 <script>
 const K = 'allenamento-v1';
-const def = () => migra({versione: 2, corrente: null, log: [], schede: [
+const dailyDefault = () => ({id: 'daily', nome: 'Daily', arch: false, es: [
+  {id: 'd-hammer-curl', nome: 'Hammer Curl', tipo: 'density', durata: 300, obiettivo: '1 x 5 min', alias: ['hammer curl']},
+  {id: 'd-leg-raises', nome: 'Leg Raises', tipo: '10x10', obiettivo: '10 × 10', pausa: 120, alias: ['leg raises']},
+  {id: 'd-calf-raises', nome: 'Calf Raises', tipo: 'density', durata: 300, obiettivo: '100', alias: ['calf raises']}
+]});
+const def = () => migra({versione: 5, daily: dailyDefault(), corrente: null, log: [], schede: [
   {id: 'gambe', nome: 'Gambe', es: [
     {id: 'squat', nome: 'Squat', tipo: 'classica', obiettivo: '3 × 10', alias: ['squat']},
     {id: 'rdl', nome: 'RDL', tipo: 'classica', obiettivo: '3 × 10', alias: ['rdl', 'stacco rumeno']}]},
@@ -82,6 +87,29 @@ function migra(x) {
     x.schede = x.schede.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(a => a[0]);
     x.versione = 3;
   }
+  if (x.versione < 4) { x.daily = dailyDefault(); x.versione = 4; }
+  if (!x.daily || x.daily.id !== 'daily') x.daily = dailyDefault();
+  if (!Array.isArray(x.daily.es)) x.daily.es = [];
+  if (x.versione < 5) {
+    const hammer = x.daily.es.find(e => e.id === 'd-hammer-curl');
+    if (hammer) {
+      if (hammer.nome === 'Hammer curl') hammer.nome = 'Hammer Curl';
+      if (hammer.obiettivo === 'Più ripetizioni possibile') hammer.obiettivo = '1 x 5 min';
+    }
+    const calf = x.daily.es.find(e => e.id === 'd-calf-raises');
+    if (calf && calf.tipo === 'cedimento') {
+      calf.tipo = 'density';
+      calf.durata = calf.durata || 300;
+      calf.obiettivo = '100';
+    }
+    [...x.schede.flatMap(s => s.es), ...x.daily.es].forEach(e => {
+      if (e.tipo === 'cedimento') {
+        e.tipo = 'classica';
+        if (e.obiettivo === 'A cedimento') e.obiettivo = '1 × 10';
+      }
+    });
+    x.versione = 5;
+  }
   return x;
 }
 function load() { try { const x = JSON.parse(localStorage.getItem(K)); if (x && x.versione) return migra(x); } catch (e) {} return def(); }
@@ -89,12 +117,16 @@ function save() { try { localStorage.setItem(K, JSON.stringify(D)); } catch (e) 
 let D = load(), view = 'home', sched = D.schede[0].id, hist = '';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const allEs = () => D.schede.flatMap(s => s.es);
+const allEs = () => [...D.schede.flatMap(s => s.es), ...D.daily.es];
 const CHU = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 15 12 9 18 15"/></svg>`;
 const CHD = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
 const bloccato = c => !!(c && (c.bloccato || c.sets.length));
-const attive = () => D.schede.filter(s => !s.arch).flatMap(s => s.es).filter(e => !e.arch);
+const attive = () => [...D.schede.filter(s => !s.arch).flatMap(s => s.es), ...(!D.daily.arch ? D.daily.es : [])].filter(e => !e.arch);
 const getEs = id => allEs().find(e => e.id === id);
+const isDailyEs = id => D.daily.es.some(e => e.id === id);
+const localDateKey = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+const dailyLogs = day => D.log.filter(l => l.dailyId === 'daily' && l.dailyDate === day);
+const dailyDone = day => new Set(dailyLogs(day).map(l => l.esId));
 const fmt = ms => { ms = Math.max(0, Math.round(ms / 1000)); return String(Math.floor(ms / 60)).padStart(2, '0') + ':' + String(ms % 60).padStart(2, '0'); };
 const lastLog = id => D.log.filter(l => l.esId === id).slice(-1)[0];
 const pesi = l => {
@@ -104,6 +136,7 @@ const pesi = l => {
   return p.length <= 4 || !n.length ? p.join('/') : Math.min(...n) + '–' + Math.max(...n); /* tante serie: solo l'intervallo, per non andare a capo */
 };
 const ripTxt = l => { if (l.tipo === 'density') return `${l.sets[0].rip || 0} rip · Density`;
+  if (l.tipo === 'cedimento') return `${l.sets[0].rip || 0} rip · serie singola`;
   const r = l.sets.map(s => s.rip); return r.every(x => x === r[0]) ? `${r.length} serie × ${r[0]} rip` : `${r.length} serie · ${r.join('/')} rip`; };
 const durataD = e => e.durata || 300; /* Density: durata del timer in secondi (default 5 min) */
 const defRip = e => { if (e.tipo === 'density') return 0; const m = /×\s*(\d+)/.exec(e.obiettivo || ''); return m ? +m[1] : 10; };
@@ -126,17 +159,33 @@ document.addEventListener('click', sblocca);
 
 /* ---- logica serie ---- */
 function openEs(id) {
+  const daily = isDailyEs(id);
+  if (daily) {
+    if (D.daily.arch || getEs(id).arch) { heard('Questo esercizio Daily è archiviato'); return; }
+    const giorno = localDateKey(new Date()), fatti = dailyDone(giorno);
+    if (fatti.has(id) && (!D.corrente || D.corrente.esId !== id)) { heard('Esercizio Daily già completato oggi'); return; }
+    const prossimo = D.daily.es.find(e => !e.arch && !fatti.has(e.id));
+    if (prossimo && prossimo.id !== id && (!D.corrente || D.corrente.esId !== id)) {
+      heard('Prima completa «' + prossimo.nome + '»');
+      return;
+    }
+    sched = 'daily';
+  }
   const c0 = D.corrente;
   if (c0 && c0.esId !== id) {
     if (bloccato(c0)) { heard('Prima termina «' + getEs(c0.esId).nome + '»'); return; }
     D.corrente = null; /* aperto per errore, senza serie: si può cambiare */
   }
-  if (!D.corrente) { const l = lastLog(id); D.corrente = {esId: id, peso: l ? l.peso : '', sets: [], inCorso: false, beep: false}; }
+  if (!D.corrente) {
+    const l = lastLog(id);
+    D.corrente = {esId: id, peso: l ? l.peso : '', sets: [], inCorso: false, beep: false,
+      ...(daily ? {dailyId: 'daily', dailyDate: localDateKey(new Date())} : {})};
+  }
   view = 'ses'; save(); render();
 }
 function startSet() {
   const c = D.corrente; if (!c || c.inCorso) return;
-  if (getEs(c.esId).tipo === 'density' && c.sets.length) return; /* Density: una serie sola */
+  if (getEs(c.esId).tipo === 'density' && c.sets.length) return;
   const L = c.sets[c.sets.length - 1], n = Date.now();
   if (L) L.pausaDopo = Math.round((n - L.fine) / 1000);
   c.sets.push({inizio: n, fine: null, rip: null, peso: c.peso, pausaDopo: null});
@@ -144,8 +193,8 @@ function startSet() {
 }
 function endSet(rip) {
   const c = D.corrente; if (!c || !c.inCorso) return;
-  const L = c.sets[c.sets.length - 1], inp = $('#rip');
-  L.fine = Date.now(); L.rip = rip || (inp && +inp.value) || defRip(getEs(c.esId)); c.inCorso = false; save(); render();
+  const L = c.sets[c.sets.length - 1], inp = $('#rip'), e = getEs(c.esId);
+  L.fine = Date.now(); L.rip = rip || (inp && +inp.value) || defRip(e); c.inCorso = false; save(); render();
 }
 function undo() {
   const c = D.corrente; if (!c || !c.sets.length) return;
@@ -158,7 +207,8 @@ function setPeso(v) { const c = D.corrente; c.peso = v; if (c.inCorso) c.sets[c.
 function finish() {
   const c = D.corrente; if (!c) return;
   const sets = c.sets.filter(s => s.fine);
-  if (sets.length) D.log.push({id: 'l' + Date.now(), data: new Date().toISOString(), esId: c.esId, nome: getEs(c.esId).nome, tipo: getEs(c.esId).tipo, peso: sets[sets.length - 1].peso, sets});
+  if (sets.length) D.log.push({id: 'l' + Date.now(), data: new Date().toISOString(), esId: c.esId, nome: getEs(c.esId).nome, tipo: getEs(c.esId).tipo, peso: sets[sets.length - 1].peso, sets,
+    ...(c.dailyId ? {dailyId: c.dailyId, dailyDate: c.dailyDate} : {})});
   D.corrente = null; view = 'home'; save(); render(); schermoAcceso();
 }
 
@@ -214,9 +264,14 @@ function render() {
 }
 function vHome() {
   const att = D.schede.filter(x => !x.arch);
-  if (!att.length) return '<h1>Allenamento</h1><p class="mu">Nessuna scheda attiva: creane o ripristinane una in Modifica.</p>';
+  const dailyVisible = !D.daily.arch || !!(D.corrente && D.corrente.dailyId);
+  if (!att.length && !dailyVisible) return '<h1>Allenamento</h1><p class="mu">Nessuna scheda attiva: creane o ripristinane una in Modifica.</p>';
+  if (!dailyVisible && sched === 'daily') sched = att[0] ? att[0].id : '';
   const s = att.find(x => x.id === sched) || att[0];
-  const tabs = att.map(x => `<button class="${x.id === s.id ? 'on' : ''}" onclick="sched='${x.id}';render()">${esc(x.nome)}</button>`).join('');
+  const tabs = [...att.map(x => ({id: x.id, nome: x.nome})), ...(dailyVisible ? [{id: 'daily', nome: 'Daily'}] : [])]
+    .map(x => `<button class="${x.id === sched ? 'on' : ''}" onclick="sched='${x.id}';render()">${esc(x.nome)}</button>`).join('');
+  if (sched === 'daily' && dailyVisible) return vDaily(tabs);
+  if (!s) return '<h1>Allenamento</h1><p class="mu">Nessuna scheda attiva: creane o ripristinane una in Modifica.</p>';
   const cur = D.corrente, lock = bloccato(cur);
   const banner = lock ? `<div class="card live-b"><span class="live"></span><b>${esc(getEs(cur.esId).nome)}</b> in corso · ${cur.sets.filter(x => x.fine).length} serie fatte<br><span class="mu">Gli altri esercizi sono bloccati finché non lo termini.</span><div style="height:8px"></div><button class="p" style="width:100%" onclick="view='ses';render()">Torna all’esercizio</button></div>` : '';
   const list = s.es.filter(e => !e.arch).map(e => {
@@ -225,6 +280,20 @@ function vHome() {
     return `<button class="es ${on ? 'on' : ''}" onclick="openEs('${e.id}')" ${off ? 'disabled' : ''}><span><b>${esc(e.nome)}</b><br><span class="mu">${esc(e.obiettivo)} · ${info}</span></span><span>${on ? '<span class="live"></span>' : '›'}</span></button>`;
   }).join('');
   return `<h1>Allenamento</h1>${banner}<div class="row tabs" style="margin-bottom:12px">${tabs}</div>${list || '<p class="mu">Nessun esercizio in questa scheda.</p>'}`;
+}
+function vDaily(tabs) {
+  const giorno = localDateKey(new Date()), fatti = dailyDone(giorno);
+  const att = D.daily.es.filter(e => !e.arch);
+  const prossimo = att.find(e => !fatti.has(e.id));
+  const cur = D.corrente, lock = bloccato(cur);
+  const banner = lock ? `<div class="card live-b"><span class="live"></span><b>${esc(getEs(cur.esId).nome)}</b> in corso<br><span class="mu">Termina l’esercizio per continuare.</span><div style="height:8px"></div><button class="p" style="width:100%" onclick="view='ses';render()">Torna all’esercizio</button></div>` : '';
+  const list = att.map(e => {
+    const done = fatti.has(e.id), on = lock && cur.esId === e.id, off = (lock && !on) || done || (!done && !on && prossimo && e.id !== prossimo.id);
+    const log = done ? dailyLogs(giorno).find(l => l.esId === e.id) : null;
+    const info = log ? `${ripTxt(log)} · ${fmt(durataTot(log))}` : e.obiettivo;
+    return `<button class="es ${on ? 'on' : ''}" onclick="openEs('${e.id}')" ${off ? 'disabled' : ''}><span><b>${esc(e.nome)}</b><br><span class="mu">${esc(info)}</span></span><span>${done ? '✓' : on ? '<span class="live"></span>' : '›'}</span></button>`;
+  }).join('');
+  return `<h1>Allenamento</h1><div class="row tabs" style="margin-bottom:12px">${tabs}</div>${banner}${list || '<p class="mu">Nessun esercizio Daily attivo: aggiungine uno in Modifica.</p>'}`;
 }
 function vSes() {
   const c = D.corrente; if (!c) { view = 'home'; return vHome(); }
@@ -241,26 +310,38 @@ function vSes() {
 const durataTot = l => { const a = l.sets[0], b = l.sets[l.sets.length - 1]; return a && b && b.fine ? b.fine - a.inizio : 0; };
 let delPend = null, delTimer = null;
 function vStoria() {
-  const opts = D.schede.map(s => `<option value="${s.id}" ${hist === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('');
+  const opts = `<option value="daily" ${hist === 'daily' ? 'selected' : ''}>Daily</option>` + D.schede.map(s => `<option value="${s.id}" ${hist === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('');
   const schedaDi = id => D.schede.find(s => s.es.some(e => e.id === id));
-  const voci = D.log.map((l, i) => [l, i]).filter(([l]) => { if (!hist) return true; const s = schedaDi(l.esId); return !!s && s.id === hist; })
-    .sort((a, b) => new Date(b[0].data) - new Date(a[0].data)); /* più recenti prima */
-  /* una sola scheda per giorno: quella con più sessioni (a parità, quella iniziata prima) */
-  const conteggi = {}, schedaGiorno = {};
-  voci.forEach(([l]) => { const k = new Date(l.data).toDateString(), sc = schedaDi(l.esId); if (!sc) return; const c = conteggi[k] || (conteggi[k] = {}), x = c[sc.nome] || (c[sc.nome] = {n: 0, t: Infinity}); x.n++; x.t = Math.min(x.t, +new Date(l.data)); });
-  Object.keys(conteggi).forEach(k => { schedaGiorno[k] = Object.entries(conteggi[k]).sort((a, b) => b[1].n - a[1].n || a[1].t - b[1].t)[0][0]; });
-  let html = '', giorno = null;
+  const voci = D.log.map((l, i) => [l, i]).filter(([l]) => {
+    if (!hist) return true;
+    if (hist === 'daily') return l.dailyId === 'daily';
+    const s = l.dailyId ? null : schedaDi(l.esId);
+    return !!s && s.id === hist;
+  }).sort((a, b) => new Date(b[0].data) - new Date(a[0].data)); /* più recenti prima */
+  const gruppi = [];
   voci.slice(0, 150).forEach(([l, i]) => {
-    const d = new Date(l.data), conf = delPend === i;
-    if (d.toDateString() !== giorno) {
-      if (giorno !== null) html += '</div>'; /* chiude il riquadro del giorno precedente */
-      giorno = d.toDateString();
-      const anno = d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined;
-      html += `<h2 class="gd">${esc(d.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long', year: anno}))}${schedaGiorno[giorno] ? `<span class="sc"> · ${esc(schedaGiorno[giorno])}</span>` : ''}</h2><div class="card grp">`;
+    const d = l.dailyDate ? new Date(...l.dailyDate.split('-').map((x, i) => i === 1 ? +x - 1 : +x)) : new Date(l.data);
+    const giorno = d.toDateString();
+    const s = schedaDi(l.esId);
+    const chiave = l.dailyId === 'daily' ? 'daily' : s ? s.id : 'sconosciuta';
+    let gruppo = gruppi.find(x => x.giorno === giorno && x.chiave === chiave);
+    if (!gruppo) {
+      gruppo = {giorno, chiave, data: d, scheda: chiave === 'daily' ? 'Daily' : s ? s.nome : 'Scheda sconosciuta', voci: []};
+      gruppi.push(gruppo);
     }
-    html += `<div class="ses"><div class="hd"><b>${esc((getEs(l.esId) || l).nome)}</b><button class="${conf ? 'dng' : ''}" aria-label="${conf ? 'Conferma eliminazione' : 'Elimina sessione'}" onclick="delLog(${i})">${conf ? 'Conferma' : 'Elimina'}</button></div>${pesi(l)} kg · ${ripTxt(l)}<br><span class="mu">Tempo totale ${fmt(durataTot(l))}</span></div>`;
+    gruppo.voci.push([l, i]);
   });
-  if (giorno !== null) html += '</div>';
+  let html = '';
+  gruppi.forEach(gruppo => {
+    const anno = gruppo.data.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined;
+    html += `<h2 class="gd">${esc(gruppo.data.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long', year: anno}))}<span class="sc"> · ${esc(gruppo.scheda)}</span></h2><div class="card grp">`;
+    if (gruppo.chiave === 'daily') gruppo.voci.sort((a, b) => D.daily.es.findIndex(e => e.id === a[0].esId) - D.daily.es.findIndex(e => e.id === b[0].esId));
+    gruppo.voci.forEach(([l, i]) => {
+      const conf = delPend === i;
+      html += `<div class="ses"><div class="hd"><b>${esc((getEs(l.esId) || l).nome)}</b><button class="${conf ? 'dng' : ''}" aria-label="${conf ? 'Conferma eliminazione' : 'Elimina sessione'}" onclick="delLog(${i})">${conf ? 'Conferma' : 'Elimina'}</button></div>${pesi(l)} kg · ${ripTxt(l)}<br><span class="mu">Tempo totale ${fmt(durataTot(l))}</span></div>`;
+    });
+    html += '</div>';
+  });
   return `<h1>Storico</h1><select onchange="hist=this.value;delPend=null;render()"><option value="">Tutte le schede</option>${opts}</select>${html || '<p class="mu">Ancora nessun allenamento registrato.</p>'}`;
 }
 /* due tocchi: Elimina, poi Conferma entro 4 secondi (nessun confirm() del browser, che in alcuni contesti è bloccato) */
@@ -269,20 +350,23 @@ function delLog(i) {
   if (delPend === i) { D.log.splice(i, 1); delPend = null; save(); render(); return; }
   delPend = i; delTimer = setTimeout(() => { delPend = null; if (view === 'storia') render(); }, 4000); render();
 }
-function cardEs(e, s, ie, na, att) {
+function cardEs(e, s, ie, na, att, daily = false) {
   const off = !!e.arch, d = off ? 'disabled' : '';
   const opts = att.map(x => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
+  const archAction = daily ? `edDaily('${e.id}','arch',${!e.arch});render()` : `ed('${e.id}','arch',${!e.arch});render()`;
+  const moveUp = daily ? `muoviDaily('${e.id}',-1)` : `muovi('${e.id}',-1)`;
+  const moveDown = daily ? `muoviDaily('${e.id}',1)` : `muovi('${e.id}',1)`;
   return `<div class="card ${off ? 'off' : ''}">
     <div class="row end"><div><label>Nome</label><input value="${esc(e.nome)}" onchange="ed('${e.id}','nome',this.value)" ${d}></div>
-    <button class="sq" aria-label="Sposta su" onclick="muovi('${e.id}',-1)" ${off || ie === 0 ? 'disabled' : ''}>${CHU}</button>
-    <button class="sq" aria-label="Sposta giù" onclick="muovi('${e.id}',1)" ${off || ie === na - 1 ? 'disabled' : ''}>${CHD}</button></div>
+    <button class="sq" aria-label="Sposta su" onclick="${moveUp}" ${off || ie === 0 ? 'disabled' : ''}>${CHU}</button>
+    <button class="sq" aria-label="Sposta giù" onclick="${moveDown}" ${off || ie === na - 1 ? 'disabled' : ''}>${CHD}</button></div>
     <div class="row"><div><label>Tipo</label><select onchange="ed('${e.id}','tipo',this.value);render()" ${d}><option value="classica" ${e.tipo === 'classica' ? 'selected' : ''}>Classica</option><option value="10x10" ${e.tipo === '10x10' ? 'selected' : ''}>10x10</option><option value="density" ${e.tipo === 'density' ? 'selected' : ''}>Density</option></select></div>
     <div><label>Obiettivo</label><input value="${esc(e.obiettivo)}" onchange="ed('${e.id}','obiettivo',this.value)" ${d}></div>
     ${e.tipo === 'density' ? `<div><label>Durata timer (min)</label><input type="number" step="0.5" min="0.5" inputmode="decimal" value="${durataD(e) / 60}" onchange="ed('${e.id}','durata',Math.round((+this.value || 5) * 60))" ${d}></div>` : `<div><label>Intervallo (s)</label><input type="number" inputmode="numeric" placeholder="nessuno" value="${e.pausa || (e.tipo === '10x10' ? 120 : '')}" onchange="ed('${e.id}','pausa',+this.value)" ${d}></div>`}</div>
     <p class="mu" style="margin:6px 0 0">Avviso sonoro: nel 10x10 scatta dopo questo tempo dall’inizio della serie precedente, nelle classiche dopo la fine della serie. Vuoto = nessun avviso. Density: una sola serie con timer fisso; negli ultimi 3 secondi 3 bip e un suono finale.</p>
     <label>Parole per la voce (separate da virgola)</label><input value="${esc((e.alias || []).join(', '))}" onchange="ed('${e.id}','alias',this.value.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean))" ${d}>
-    <div class="row end"><div><label>Scheda</label><select onchange="sposta('${e.id}',this.value)" ${d}>${opts}</select></div>
-    <button onclick="ed('${e.id}','arch',${!e.arch});render()">${off ? 'Ripristina' : 'Archivia'}</button></div></div>`;
+    <div class="row end">${daily ? '' : `<div><label>Scheda</label><select onchange="sposta('${e.id}',this.value)" ${d}>${opts}</select></div>`}
+    <button onclick="${archAction}">${off ? 'Ripristina' : 'Archivia'}</button></div></div>`;
 }
 function vModifica() {
   const att = D.schede.filter(s => !s.arch), tutte = [...att, ...D.schede.filter(s => s.arch)];
@@ -297,7 +381,10 @@ function vModifica() {
     const na = s.es.filter(e => !e.arch).length, ord = [...s.es.filter(e => !e.arch), ...s.es.filter(e => e.arch)];
     return head + ord.map((e, i) => cardEs(e, s, i, na, att)).join('') + `<button onclick="nuovo('${s.id}')">+ Aggiungi esercizio a ${esc(s.nome)}</button>`;
   }).join('');
-  return `<h1>Modifica</h1>${cards}<div style="margin-top:18px"><button onclick="nuovaS()">+ Nuova scheda</button></div><h2>Dati</h2><div class="row"><button onclick="esporta()">Esporta JSON</button><button onclick="$('#imp').click()">Importa JSON</button><button onclick="provaSuono()">Prova suono</button></div><input id="imp" type="file" accept=".json" style="display:none" onchange="importa(this.files[0])">`;
+  const dailyOrd = [...D.daily.es.filter(e => !e.arch), ...D.daily.es.filter(e => e.arch)];
+  const dailyCard = `<h2>Daily</h2><div class="card sch ${D.daily.arch ? 'off' : ''}"><div class="row end"><b>Daily</b><button onclick="archDaily()">${D.daily.arch ? 'Ripristina' : 'Archivia'}</button></div>${D.daily.arch ? '<p class="mu">Daily archiviata: gli esercizi e lo storico sono conservati.</p>' : '<p class="mu">Routine giornaliera; ordine degli esercizi e timer configurabili qui.</p>'}</div>
+    ${D.daily.arch ? '' : dailyOrd.map((e, i) => cardEs(e, D.daily, i, D.daily.es.filter(x => !x.arch).length, [], true)).join('') + '<button onclick="nuovoDaily()">+ Aggiungi esercizio alla Daily</button>'}`;
+  return `<h1>Modifica</h1>${dailyCard}${cards}<div style="margin-top:18px"><button onclick="nuovaS()">+ Nuova scheda</button></div><h2>Dati</h2><div class="row"><button onclick="esporta()">Esporta JSON</button><button onclick="$('#imp').click()">Importa JSON</button><button onclick="provaSuono()">Prova suono</button></div><input id="imp" type="file" accept=".json" style="display:none" onchange="importa(this.files[0])">`;
 }
 function ed(id, k, v) { getEs(id)[k] = v; if (k === 'pausa' && D.corrente && D.corrente.esId === id) D.corrente.bip = 0; save(); }
 function edS(id, k, v) { D.schede.find(s => s.id === id)[k] = v; save(); }
@@ -308,9 +395,13 @@ function scambia(arr, att, id, dir) {
 function muovi(id, dir) { const s = D.schede.find(x => x.es.some(e => e.id === id)); scambia(s.es, s.es.filter(e => !e.arch), id, dir); }
 function muoviS(id, dir) { scambia(D.schede, D.schede.filter(x => !x.arch), id, dir); }
 function archS(id) { const s = D.schede.find(x => x.id === id); s.arch = !s.arch; if (!D.schede.some(x => x.id === sched && !x.arch)) { const a = D.schede.find(x => !x.arch); if (a) sched = a.id; } save(); render(); }
+function archDaily() { D.daily.arch = !D.daily.arch; save(); render(); }
 function nuovaS() { D.schede.push({id: 's' + Date.now(), nome: 'Nuova scheda', es: []}); save(); render(); }
 function sposta(id, to) { const e = getEs(id); D.schede.forEach(s => s.es = s.es.filter(x => x.id !== id)); D.schede.find(s => s.id === to).es.push(e); save(); render(); }
 function nuovo(sid) { D.schede.find(s => s.id === sid).es.push({id: 'e' + Date.now(), nome: 'Nuovo esercizio', tipo: 'classica', obiettivo: '3 × 10', alias: []}); save(); render(); }
+function nuovoDaily() { D.daily.es.push({id: 'de' + Date.now(), nome: 'Nuovo esercizio', tipo: 'classica', obiettivo: '3 × 10', alias: []}); save(); render(); }
+function edDaily(id, k, v) { getEs(id)[k] = v; save(); }
+function muoviDaily(id, dir) { scambia(D.daily.es, D.daily.es.filter(e => !e.arch), id, dir); }
 function esporta() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 2)], {type: 'application/json'})); a.download = 'allenamento-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); }
 function importa(f) { if (!f) return; const r = new FileReader(); r.onload = () => { try { const x = JSON.parse(r.result); if (!x.versione || !x.schede) throw 0; D = migra(x); save(); render(); } catch (e) { alert('File non valido: serve un export di questa app.'); } }; r.readAsText(f); }
 
