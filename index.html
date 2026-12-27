@@ -45,6 +45,12 @@ button:disabled,input:disabled,select:disabled{opacity:.4;cursor:not-allowed}
 .es .live{margin:0 6px 0 0}
 .card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:12px;margin-bottom:10px}
 .card label{display:block;margin:6px 0 2px;color:var(--mu);font-size:.85rem}
+.card label.auto-option{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin:10px 0 4px;color:var(--tx)}
+.auto-option input{width:20px;min-height:20px;flex:0 0 auto;margin:0;accent-color:var(--ac)}
+.row.end>button:only-child{margin-left:auto}
+.card>.row.end:last-child{margin-top:8px}
+#ts .auto-tag{border:1px solid var(--ac);border-radius:999px;padding:2px 9px;margin-left:4px;color:var(--ac);background:transparent;font-size:.85rem;font-weight:700;white-space:nowrap}
+#ts .auto-tag.manual{border-color:rgba(242,184,75,.4);color:rgba(242,184,75,.4)}
 #mic{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;background:var(--bg);padding:6px 0}
 #mic button{flex:0 0 auto}#heard{flex:1;color:var(--mu);font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
@@ -62,7 +68,7 @@ const dailyDefault = () => ({id: 'daily', nome: 'Daily', arch: false, es: [
   {id: 'd-leg-raises', nome: 'Leg Raises', tipo: '10x10', obiettivo: '10 × 10', pausa: 120, alias: ['leg raises']},
   {id: 'd-calf-raises', nome: 'Calf Raises', tipo: 'density', durata: 300, obiettivo: '100', alias: ['calf raises']}
 ]});
-const def = () => migra({versione: 5, daily: dailyDefault(), corrente: null, log: [], schede: [
+const def = () => migra({versione: 7, daily: dailyDefault(), corrente: null, log: [], schede: [
   {id: 'gambe', nome: 'Gambe', es: [
     {id: 'squat', nome: 'Squat', tipo: 'classica', obiettivo: '3 × 10', alias: ['squat']},
     {id: 'rdl', nome: 'RDL', tipo: 'classica', obiettivo: '3 × 10', alias: ['rdl', 'stacco rumeno']}]},
@@ -109,6 +115,16 @@ function migra(x) {
       }
     });
     x.versione = 5;
+  }
+  if (x.versione < 6) {
+    [...x.schede.flatMap(s => s.es), ...x.daily.es].forEach(e => { e.avvioAutomatico = e.avvioAutomatico === true; });
+    x.versione = 6;
+  }
+  if (x.versione < 7) {
+    [...x.schede.flatMap(s => s.es), ...x.daily.es].forEach(e => {
+      if (e.tipo !== '10x10' && !(+e.pausa > 0)) e.avvioAutomatico = false;
+    });
+    x.versione = 7;
   }
   return x;
 }
@@ -164,11 +180,6 @@ function openEs(id) {
     if (D.daily.arch || getEs(id).arch) { heard('Questo esercizio Daily è archiviato'); return; }
     const giorno = localDateKey(new Date()), fatti = dailyDone(giorno);
     if (fatti.has(id) && (!D.corrente || D.corrente.esId !== id)) { heard('Esercizio Daily già completato oggi'); return; }
-    const prossimo = D.daily.es.find(e => !e.arch && !fatti.has(e.id));
-    if (prossimo && prossimo.id !== id && (!D.corrente || D.corrente.esId !== id)) {
-      heard('Prima completa «' + prossimo.nome + '»');
-      return;
-    }
     sched = 'daily';
   }
   const c0 = D.corrente;
@@ -219,6 +230,25 @@ function scadenza(e, L) {
   const p = e.tipo === '10x10' ? (e.pausa || 120) : (e.pausa || 0);
   return p ? (e.tipo === '10x10' ? L.inizio : L.fine) + p * 1000 : null;
 }
+function toggleAuto() {
+  const c = D.corrente; if (!c) return;
+  c.autoAnnullato = !c.autoAnnullato; save(); tick();
+}
+function autoBadge(s, testo, r = null) {
+  const attivo = !D.corrente.autoAnnullato;
+  const label = attivo ? 'Annulla avvio automatico' : 'Ripristina avvio automatico';
+  const testoBadge = attivo ? (r != null ? `AUTO · ${fmt(Math.max(0, r))}` : 'AUTO ✓') : 'AUTO OFF';
+  const badge = s.querySelector('.auto-tag');
+  if (badge) {
+    s.firstChild.textContent = testo + ' ';
+    badge.textContent = testoBadge;
+    badge.setAttribute('aria-label', label);
+    badge.setAttribute('aria-pressed', String(attivo));
+    badge.classList.toggle('manual', !attivo);
+  } else {
+    s.innerHTML = `${testo} <button class="auto-tag${attivo ? '' : ' manual'}" aria-label="${label}" aria-pressed="${attivo}" onclick="toggleAuto()">${testoBadge}</button>`;
+  }
+}
 function tick() {
   const c = D.corrente, m = $('#tm'), s = $('#ts'); if (!m || !c) return;
   const L = c.sets[c.sets.length - 1], e = getEs(c.esId), n = Date.now();
@@ -228,11 +258,22 @@ function tick() {
     else { m.textContent = fmt(durataD(e) * 1000); s.textContent = 'Pronto: dì “inizio serie”'; }
     return;
   }
-  if (c.inCorso) { m.textContent = fmt(n - L.inizio); s.textContent = 'Serie ' + c.sets.length + ' in corso'; }
+  if (c.inCorso) {
+    m.textContent = fmt(n - L.inizio);
+    const t = 'Serie ' + c.sets.length + ' in corso';
+    if (e.avvioAutomatico) autoBadge(s, t); else s.textContent = t;
+  }
   else if (L) {
     m.textContent = fmt(n - L.fine); let t = 'Pausa dopo la serie ' + c.sets.length;
     const sc = scadenza(e, L);
-    if (sc) { const r = sc - n; t += r > 0 ? ' · prossima tra ' + fmt(r) : ' · è ora di ripartire'; }
+    if (sc) {
+      const r = sc - n;
+      if (e.avvioAutomatico) {
+        autoBadge(s, t, r);
+        return;
+      }
+      t += r > 0 ? ' · prossima tra ' + fmt(r) : ' · è ora di ripartire';
+    }
     s.textContent = t;
   } else { m.textContent = '00:00'; s.textContent = 'Pronto: dì “inizio serie”'; }
 }
@@ -250,6 +291,8 @@ function controllaPausa() { /* gira in ogni schermata. Tre bip, uno al secondo, 
     L.fine = due; L.rip = (inp && +inp.value) || 0; c.inCorso = false; save();
     if (r > -1) beep(true);
     render();
+  } else if (!dens && n >= due && e.avvioAutomatico && !c.autoAnnullato) {
+    startSet();
   }
 }
 setInterval(() => { controllaPausa(); tick(); }, 100);
@@ -258,7 +301,11 @@ setInterval(() => { controllaPausa(); tick(); }, 100);
 function render() {
   const nav = [['home', 'Allenamento'], ['storia', 'Storico'], ['modifica', 'Modifica']];
   $('#nav').innerHTML = nav.map(([v, t]) => `<button data-v="${v}" class="${view === v || (v === 'home' && view === 'ses') ? 'on' : ''}">${t}</button>`).join('');
-  $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => { view = b.dataset.v; delPend = null; render(); });
+  $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => {
+    const editEsId = b.dataset.v === 'modifica' && view === 'ses' && D.corrente ? D.corrente.esId : null;
+    view = b.dataset.v; delPend = null; render();
+    if (editEsId) document.getElementById('edit-es-' + editEsId)?.scrollIntoView({behavior: 'smooth', block: 'center'});
+  });
   $('#app').innerHTML = ({home: vHome, ses: vSes, storia: vStoria, modifica: vModifica})[view]();
   tick();
 }
@@ -284,11 +331,10 @@ function vHome() {
 function vDaily(tabs) {
   const giorno = localDateKey(new Date()), fatti = dailyDone(giorno);
   const att = D.daily.es.filter(e => !e.arch);
-  const prossimo = att.find(e => !fatti.has(e.id));
   const cur = D.corrente, lock = bloccato(cur);
   const banner = lock ? `<div class="card live-b"><span class="live"></span><b>${esc(getEs(cur.esId).nome)}</b> in corso<br><span class="mu">Termina l’esercizio per continuare.</span><div style="height:8px"></div><button class="p" style="width:100%" onclick="view='ses';render()">Torna all’esercizio</button></div>` : '';
   const list = att.map(e => {
-    const done = fatti.has(e.id), on = lock && cur.esId === e.id, off = (lock && !on) || done || (!done && !on && prossimo && e.id !== prossimo.id);
+    const done = fatti.has(e.id), on = lock && cur.esId === e.id, off = (lock && !on) || done;
     const log = done ? dailyLogs(giorno).find(l => l.esId === e.id) : null;
     const info = log ? `${ripTxt(log)} · ${fmt(durataTot(log))}` : e.obiettivo;
     return `<button class="es ${on ? 'on' : ''}" onclick="openEs('${e.id}')" ${off ? 'disabled' : ''}><span><b>${esc(e.nome)}</b><br><span class="mu">${esc(info)}</span></span><span>${done ? '✓' : on ? '<span class="live"></span>' : '›'}</span></button>`;
@@ -352,17 +398,19 @@ function delLog(i) {
 }
 function cardEs(e, s, ie, na, att, daily = false) {
   const off = !!e.arch, d = off ? 'disabled' : '';
+  const autoDisabled = off || (e.tipo !== '10x10' && !(+e.pausa > 0));
   const opts = att.map(x => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
   const archAction = daily ? `edDaily('${e.id}','arch',${!e.arch});render()` : `ed('${e.id}','arch',${!e.arch});render()`;
   const moveUp = daily ? `muoviDaily('${e.id}',-1)` : `muovi('${e.id}',-1)`;
   const moveDown = daily ? `muoviDaily('${e.id}',1)` : `muovi('${e.id}',1)`;
-  return `<div class="card ${off ? 'off' : ''}">
+  return `<div id="edit-es-${esc(e.id)}" class="card ${off ? 'off' : ''}">
     <div class="row end"><div><label>Nome</label><input value="${esc(e.nome)}" onchange="ed('${e.id}','nome',this.value)" ${d}></div>
     <button class="sq" aria-label="Sposta su" onclick="${moveUp}" ${off || ie === 0 ? 'disabled' : ''}>${CHU}</button>
     <button class="sq" aria-label="Sposta giù" onclick="${moveDown}" ${off || ie === na - 1 ? 'disabled' : ''}>${CHD}</button></div>
     <div class="row"><div><label>Tipo</label><select onchange="ed('${e.id}','tipo',this.value);render()" ${d}><option value="classica" ${e.tipo === 'classica' ? 'selected' : ''}>Classica</option><option value="10x10" ${e.tipo === '10x10' ? 'selected' : ''}>10x10</option><option value="density" ${e.tipo === 'density' ? 'selected' : ''}>Density</option></select></div>
     <div><label>Obiettivo</label><input value="${esc(e.obiettivo)}" onchange="ed('${e.id}','obiettivo',this.value)" ${d}></div>
-    ${e.tipo === 'density' ? `<div><label>Durata timer (min)</label><input type="number" step="0.5" min="0.5" inputmode="decimal" value="${durataD(e) / 60}" onchange="ed('${e.id}','durata',Math.round((+this.value || 5) * 60))" ${d}></div>` : `<div><label>Intervallo (s)</label><input type="number" inputmode="numeric" placeholder="nessuno" value="${e.pausa || (e.tipo === '10x10' ? 120 : '')}" onchange="ed('${e.id}','pausa',+this.value)" ${d}></div>`}</div>
+    ${e.tipo === 'density' ? `<div><label>Durata timer (min)</label><input type="number" step="0.5" min="0.5" inputmode="decimal" value="${durataD(e) / 60}" onchange="ed('${e.id}','durata',Math.round((+this.value || 5) * 60))" ${d}></div>` : `<div><label>Intervallo (s)</label><input type="number" inputmode="numeric" placeholder="nessuno" value="${e.pausa || (e.tipo === '10x10' ? 120 : '')}" onchange="ed('${e.id}','pausa',+this.value);render()" ${d}></div>`}</div>
+    ${e.tipo === 'density' ? '' : `<label class="auto-option">Avvio automatico alla fine della pausa<input type="checkbox" ${e.avvioAutomatico ? 'checked' : ''} onchange="ed('${e.id}','avvioAutomatico',this.checked)" ${autoDisabled ? 'disabled' : ''}></label>`}
     <p class="mu" style="margin:6px 0 0">Avviso sonoro: nel 10x10 scatta dopo questo tempo dall’inizio della serie precedente, nelle classiche dopo la fine della serie. Vuoto = nessun avviso. Density: una sola serie con timer fisso; negli ultimi 3 secondi 3 bip e un suono finale.</p>
     <label>Parole per la voce (separate da virgola)</label><input value="${esc((e.alias || []).join(', '))}" onchange="ed('${e.id}','alias',this.value.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean))" ${d}>
     <div class="row end">${daily ? '' : `<div><label>Scheda</label><select onchange="sposta('${e.id}',this.value)" ${d}>${opts}</select></div>`}
@@ -386,7 +434,12 @@ function vModifica() {
     ${D.daily.arch ? '' : dailyOrd.map((e, i) => cardEs(e, D.daily, i, D.daily.es.filter(x => !x.arch).length, [], true)).join('') + '<button onclick="nuovoDaily()">+ Aggiungi esercizio alla Daily</button>'}`;
   return `<h1>Modifica</h1>${dailyCard}${cards}<div style="margin-top:18px"><button onclick="nuovaS()">+ Nuova scheda</button></div><h2>Dati</h2><div class="row"><button onclick="esporta()">Esporta JSON</button><button onclick="$('#imp').click()">Importa JSON</button><button onclick="provaSuono()">Prova suono</button></div><input id="imp" type="file" accept=".json" style="display:none" onchange="importa(this.files[0])">`;
 }
-function ed(id, k, v) { getEs(id)[k] = v; if (k === 'pausa' && D.corrente && D.corrente.esId === id) D.corrente.bip = 0; save(); }
+function ed(id, k, v) {
+  const e = getEs(id); e[k] = v;
+  if ((k === 'pausa' || k === 'tipo') && e.tipo !== '10x10' && !(+e.pausa > 0)) e.avvioAutomatico = false;
+  if (k === 'pausa' && D.corrente && D.corrente.esId === id) D.corrente.bip = 0;
+  save();
+}
 function edS(id, k, v) { D.schede.find(s => s.id === id)[k] = v; save(); }
 function scambia(arr, att, id, dir) {
   const i = att.findIndex(x => x.id === id), j = i + dir; if (i < 0 || j < 0 || j >= att.length) return;
