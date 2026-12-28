@@ -70,14 +70,17 @@ button:disabled,input:disabled,select:disabled{opacity:.4;cursor:not-allowed}
 .warmup-item-title:before{content:"›";display:inline-block;margin-right:8px;transition:transform .15s ease}
 .warmup-item-editor[open]>summary .warmup-item-title:before{transform:rotate(90deg)}
 .warmup-item-actions{display:flex;align-items:center;gap:4px}
-.warmup-item-actions>.sq,.warmup-item-menu>summary{width:36px;height:36px;min-height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center}
-.warmup-item-menu{position:relative}
-.warmup-item-menu>summary{list-style:none;cursor:pointer;border:1px solid var(--ln);border-radius:8px}
-.warmup-item-menu>summary::-webkit-details-marker{display:none}
-.warmup-item-menu>button{position:absolute;z-index:2;right:0;top:calc(100% + 4px);white-space:nowrap}
+.warmup-drag-handle{width:40px;height:36px;min-height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:grab;touch-action:none}
+.warmup-drag-handle:active{cursor:grabbing}
+.warmup-item-card.is-dragging{opacity:.55}
+.warmup-item-card.is-drop-target{border-color:var(--ac)}
 .warmup-item-fields{min-width:0;padding-top:8px}
 .warmup-item-basics{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:8px}
 .warmup-item-basics label,.warmup-image-advanced label{min-width:0;margin:0}
+.warmup-activity-field{display:flex;align-items:flex-end;gap:6px;min-width:0}
+.warmup-activity-field label{flex:1}
+.warmup-delete-item{width:42px;min-height:42px;flex:0 0 42px;padding:0;font-size:1.35rem;line-height:1}
+.warmup-delete-item.confirming{width:auto;flex-basis:auto;padding:0 10px;font-size:.85rem;white-space:nowrap}
 .warmup-item-basics input{min-width:0}
 .warmup-note-editor{margin-top:8px}
 .warmup-note-editor textarea{display:block;min-height:42px;overflow:hidden;resize:none}
@@ -728,18 +731,16 @@ function editorRiscaldamento(s) {
     <button class="sq" aria-label="Elimina fase" onclick="rimuoviFaseWarmup('${s.id}',${pi})">×</button></div>
     ${elementi.map((x, xi) => {
       const nomeFile = nomeFileWarmup(x), immagine = percorsoImmagineWarmup(x);
-      return `<div class="warmup-item-card">
+      return `<div class="warmup-item-card" data-phase-index="${pi}" data-item-id="${esc(x.id)}">
       <div class="warmup-item-header"><details class="warmup-item-editor" data-item-id="${esc(x.id)}" ${warmupOpenItemId === x.id ? 'open' : ''} ontoggle="accordionWarmupToggle(this)">
-      <summary><span class="warmup-item-title">${xi + 1} · ${esc(x.nome)}${x.dose ? `<small> · ${esc(x.dose)}</small>` : ''}</span></summary></details>
+      <summary><span class="warmup-item-title">${esc(x.nome)}</span></summary></details>
       <div class="warmup-item-actions">
-        <button class="sq" aria-label="Sposta attività su" onclick="spostaElementoWarmup('${s.id}',${pi},${xi},-1)" ${xi === 0 ? 'disabled' : ''}>${CHU}</button>
-        <button class="sq" aria-label="Sposta attività giù" onclick="spostaElementoWarmup('${s.id}',${pi},${xi},1)" ${xi === elementi.length - 1 ? 'disabled' : ''}>${CHD}</button>
-        <details class="warmup-item-menu"><summary aria-label="Altre azioni">⋯</summary><button class="dng" onclick="rimuoviElementoWarmup('${s.id}',${pi},${xi})">Elimina attività</button></details>
+        <button type="button" class="warmup-drag-handle" aria-label="Sposta attività" title="Trascina per riordinare" onpointerdown="iniziaRiordinoWarmup(event,'${s.id}',${pi})"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 8.5 6.5h7L12 3Zm0 18 3.5-3.5h-7L12 21Z" fill="currentColor" stroke="none"/><path d="M5 9h14M5 15h14"/></svg></button>
       </div>
       </div>
       <div class="warmup-item-fields" ${warmupOpenItemId === x.id ? '' : 'hidden'}>
         <div class="warmup-item-basics">
-          <label>Attività<input value="${esc(x.nome)}" onchange="aggiornaElementoWarmup(this,'${s.id}',${pi},${xi},'nome')"></label>
+          <div class="warmup-activity-field"><label>Attività<input value="${esc(x.nome)}" onchange="aggiornaElementoWarmup(this,'${s.id}',${pi},${xi},'nome')"></label><button type="button" class="warmup-delete-item ${warmupDeletePending === `${s.id}:${x.id}` ? 'dng confirming' : ''}" aria-label="${warmupDeletePending === `${s.id}:${x.id}` ? 'Conferma eliminazione attività' : 'Elimina attività'}" onclick="rimuoviElementoWarmup('${s.id}','${esc(x.id)}')">${warmupDeletePending === `${s.id}:${x.id}` ? 'Conferma' : '×'}</button></div>
           <label>Dose<input value="${esc(x.dose)}" onchange="aggiornaElementoWarmup(this,'${s.id}',${pi},${xi},'dose')"></label>
         </div>
         <div class="warmup-note-editor">
@@ -792,6 +793,7 @@ function segnaWarmup(sid, id, checked) {
   save(); render();
 }
 const nuovoIdWarmup = () => 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+let warmupDeletePending = null, warmupDeleteTimer = null, warmupDrag = null;
 function aggiungiFaseWarmup(sid) {
   D.schede.find(s => s.id === sid).riscaldamento.push({id: nuovoIdWarmup(), titolo: 'Nuova fase', durata: '', elementi: []});
   save(); render();
@@ -807,18 +809,59 @@ function aggiungiElementoWarmup(sid, pi) {
   D.schede.find(s => s.id === sid).riscaldamento[pi].elementi.push({id: nuovoIdWarmup(), nome: 'Nuova attività', dose: '', nota: ''});
   save(); render();
 }
-function spostaElementoWarmup(sid, pi, xi, dir) {
-  const elementi = D.schede.find(s => s.id === sid).riscaldamento[pi].elementi;
-  const destinazione = xi + dir;
-  if (destinazione < 0 || destinazione >= elementi.length) return;
-  [elementi[xi], elementi[destinazione]] = [elementi[destinazione], elementi[xi]];
-  save(); render();
-}
-function rimuoviElementoWarmup(sid, pi, xi) {
-  const elemento = D.schede.find(s => s.id === sid).riscaldamento[pi].elementi.splice(xi, 1)[0];
+function rimuoviElementoWarmup(sid, id) {
+  const pendingId = `${sid}:${id}`;
+  clearTimeout(warmupDeleteTimer);
+  if (warmupDeletePending !== pendingId) {
+    warmupDeletePending = pendingId;
+    warmupDeleteTimer = setTimeout(() => {
+      warmupDeletePending = null;
+      if (view === 'modifica') render();
+    }, 4000);
+    render();
+    return;
+  }
+  const scheda = D.schede.find(s => s.id === sid);
+  const fase = scheda.riscaldamento.find(f => f.elementi.some(x => x.id === id));
+  const index = fase.elementi.findIndex(x => x.id === id);
+  const elemento = fase.elementi.splice(index, 1)[0];
   const checks = statoRiscaldamento()[sid] || {};
   delete checks[elemento.id];
   if (warmupOpenItemId === elemento.id) warmupOpenItemId = null;
+  warmupDeletePending = null;
+  save(); render();
+}
+function iniziaRiordinoWarmup(event, sid, pi) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  warmupDrag = {sid, pi, card: event.currentTarget.closest('.warmup-item-card')};
+  warmupDrag.card.classList.add('is-dragging');
+  document.addEventListener('pointermove', muoviRiordinoWarmup);
+  document.addEventListener('pointerup', terminaRiordinoWarmup);
+  document.addEventListener('pointercancel', terminaRiordinoWarmup);
+}
+function muoviRiordinoWarmup(event) {
+  if (!warmupDrag) return;
+  const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.warmup-item-card');
+  document.querySelectorAll('.warmup-item-card.is-drop-target').forEach(card => card.classList.remove('is-drop-target'));
+  if (!target || target === warmupDrag.card || target.dataset.phaseIndex !== String(warmupDrag.pi) || !warmupDrag.card.parentElement.isSameNode(target.parentElement)) return;
+  target.classList.add('is-drop-target');
+  const rect = target.getBoundingClientRect();
+  target.parentElement.insertBefore(warmupDrag.card, event.clientY < rect.top + rect.height / 2 ? target : target.nextSibling);
+}
+function terminaRiordinoWarmup() {
+  if (!warmupDrag) return;
+  const {sid, pi, card} = warmupDrag;
+  card.classList.remove('is-dragging');
+  document.querySelectorAll('.warmup-item-card.is-drop-target').forEach(item => item.classList.remove('is-drop-target'));
+  document.removeEventListener('pointermove', muoviRiordinoWarmup);
+  document.removeEventListener('pointerup', terminaRiordinoWarmup);
+  document.removeEventListener('pointercancel', terminaRiordinoWarmup);
+  const elementi = D.schede.find(s => s.id === sid).riscaldamento[pi].elementi;
+  const ordine = [...card.parentElement.querySelectorAll(':scope > .warmup-item-card')].map(item => item.dataset.itemId);
+  const perId = new Map(elementi.map(item => [item.id, item]));
+  elementi.splice(0, elementi.length, ...ordine.map(itemId => perId.get(itemId)));
+  warmupDrag = null;
   save(); render();
 }
 function modElementoWarmup(sid, pi, xi, k, v) { D.schede.find(s => s.id === sid).riscaldamento[pi].elementi[xi][k] = v; save(); }
@@ -827,8 +870,7 @@ function aggiornaElementoWarmup(input, sid, pi, xi, chiave) {
   const item = input.closest('.warmup-item-editor');
   const elementi = D.schede.find(s => s.id === sid).riscaldamento[pi].elementi;
   const x = elementi[xi], title = item.querySelector('.warmup-item-title');
-  title.textContent = `${xi + 1} · ${x.nome}`;
-  if (x.dose) { const dose = document.createElement('small'); dose.textContent = ` · ${x.dose}`; title.append(dose); }
+  title.textContent = x.nome;
 }
 function mostraNotaWarmup(button) {
   const textarea = button.nextElementSibling;
