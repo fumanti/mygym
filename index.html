@@ -14,6 +14,8 @@ h1{font-size:1.3rem;margin:4px 0 12px}h2{font-size:1.05rem;margin:18px 0 8px}
 button,select,input{font:inherit;color:inherit}
 button{background:var(--sf);border:1px solid var(--ln);border-radius:10px;padding:10px 14px;cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+textarea{font:inherit;color:inherit;width:100%;background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:8px;resize:vertical}
+textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 button.p{background:var(--ac);color:#141c24;border-color:var(--ac);font-weight:700}
 button.big{width:100%;padding:20px;font-size:1.25rem;margin:8px 0}
 input,select{min-height:42px;background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:8px;width:100%}
@@ -49,6 +51,36 @@ button:disabled,input:disabled,select:disabled{opacity:.4;cursor:not-allowed}
 .auto-option input{width:20px;min-height:20px;flex:0 0 auto;margin:0;accent-color:var(--ac)}
 .row.end>button:only-child{margin-left:auto}
 .card>.row.end:last-child{margin-top:8px}
+.warmup summary,.warmup-editor summary{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;font-weight:700}
+.warmup-phase+.warmup-phase{margin-top:12px}
+.warmup-phase h3{font-size:.95rem;margin:14px 0 6px}
+.warmup-step{display:flex!important;align-items:flex-start;gap:10px;border-top:1px solid var(--ln);padding:8px 0;margin:0!important;color:var(--tx)!important;font-size:.9rem!important}
+.warmup-step input{width:20px;min-height:20px;flex:0 0 auto;margin:2px 0 0;accent-color:var(--ac)}
+.warmup-step .dose{color:var(--ac);font-weight:600}
+.warmup-step small{display:block;color:var(--mu);font-size:.85rem}
+.warmup-step.done>span{opacity:.55}
+.warmup-phase-editor{border-top:1px solid var(--ln);padding-top:8px;margin-top:8px}
+.warmup-item-editor{border-top:1px solid var(--ln);padding-top:8px;margin-top:8px}
+.warmup-item-editor textarea{min-height:54px}
+.warmup-launch{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;text-align:left}
+.warmup-launch small{display:block;color:var(--mu);font-size:.85rem}
+.warmup-walkthrough{max-width:560px;margin:0 auto}
+.warmup-back{margin-bottom:8px}
+.warmup-progressline{display:flex;justify-content:space-between;gap:8px;color:var(--mu);font-size:.9rem;margin:4px 0}
+.warmup-progress{height:5px;background:var(--ln);border-radius:99px;overflow:hidden;margin-bottom:12px}
+.warmup-progress>span{display:block;height:100%;background:var(--ac);transition:width .18s ease}
+.warmup-slide{touch-action:pan-y;user-select:none}
+.warmup-slide h1{margin:0 0 2px}
+.warmup-slide .warmup-dose{color:var(--ac);font-weight:700;margin:0}
+.warmup-slide-image{display:flex;align-items:center;justify-content:center;min-height:180px;margin:14px 0;border-radius:10px;overflow:hidden;background:#f1f3f7}
+.warmup-slide-image img{display:block;width:100%;max-height:34vh;object-fit:contain}
+.warmup-slide-note{color:var(--mu);margin:10px 0}
+.warmup-slide-check label{display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;color:var(--tx);margin:12px 0 0}
+.warmup-slide-check input{width:20px;min-height:20px;flex:0 0 auto;margin:0;accent-color:var(--ac)}
+.warmup-slide-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.warmup-slide-controls button{min-height:48px}
+body.warmup-mode main{padding-bottom:18px}
+body.warmup-mode #mic,body.warmup-mode #nav{display:none}
 #ts .auto-tag{border:1px solid var(--ac);border-radius:999px;padding:2px 9px;margin-left:4px;color:var(--ac);background:transparent;font-size:.85rem;font-weight:700;white-space:nowrap}
 #ts .auto-tag.manual{border-color:rgba(242,184,75,.4);color:rgba(242,184,75,.4)}
 #mic{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;background:var(--bg);padding:6px 0}
@@ -68,15 +100,59 @@ const dailyDefault = () => ({id: 'daily', nome: 'Daily', arch: false, es: [
   {id: 'd-leg-raises', nome: 'Leg Raises', tipo: '10x10', obiettivo: '10 × 10', pausa: 120, alias: ['leg raises']},
   {id: 'd-calf-raises', nome: 'Calf Raises', tipo: 'density', durata: 300, obiettivo: '100', alias: ['calf raises']}
 ]});
-const def = () => migra({versione: 7, daily: dailyDefault(), corrente: null, log: [], schede: [
-  {id: 'gambe', nome: 'Gambe', es: [
+const riscaldamentoGambe = () => [
+  {id: 'warm-general', titolo: 'Generale', durata: '5 min', elementi: [
+    {id: 'warm-cardio', nome: 'Cyclette, vogatore o camminata veloce', dose: '5 minuti', nota: 'Fino a sentirti caldo e con il respiro leggermente accelerato.'}
+  ]},
+  {id: 'warm-mobility', titolo: 'Mobilità dinamica e attivazione', durata: '', elementi: [
+    {id: 'warm-cat-cow', nome: 'Cat-cow', dose: '8 ripetizioni', nota: 'Alterna schiena inarcata e schiena incavata, seguendo il respiro.'},
+    {id: 'warm-worlds-greatest', nome: "World's greatest stretch", dose: '5 per lato', nota: 'Affondo profondo, mano a terra e rotazione del busto con il braccio verso l’alto.'},
+    {id: 'warm-walking-lunge', nome: 'Affondi camminati', dose: '8 per gamba, a corpo libero', nota: 'Busto eretto, ginocchio anteriore sopra la caviglia, scendi con controllo.'},
+    {id: 'warm-leg-swing', nome: 'Leg swing', dose: '10 per gamba, frontali e laterali', nota: 'Oscilla la gamba avanti e indietro (poi di lato), tenendoti a un appoggio.'},
+    {id: 'warm-goblet-squat', nome: 'Goblet squat con pausa', dose: '8 ripetizioni, pausa di 3 s', nota: 'Peso leggero al petto, gomiti all’interno delle ginocchia, pausa in fondo.'},
+    {id: 'warm-glute-bridge', nome: 'Glute bridge', dose: '12 ripetizioni', nota: 'Spingi con i talloni, sali con i fianchi e contrai i glutei in alto.'},
+    {id: 'warm-monster-walk', nome: 'Monster walk (opzionale)', dose: '10 passi per lato', nota: 'Elastico sopra le ginocchia, passi laterali mantenendo la tensione.'}
+  ]}
+];
+const riscaldamentoPush = () => [
+  {id: 'push-warm-general', titolo: 'Generale', durata: '5 min', elementi: [
+    {id: 'push-warm-cardio', nome: 'Cyclette, vogatore o camminata veloce', dose: '5 minuti', nota: 'Fino a sentirti caldo e con il respiro leggermente accelerato.'}
+  ]},
+  {id: 'push-warm-shoulders', titolo: 'Mobilità delle spalle e attivazione', durata: '', elementi: [
+    {id: 'push-warm-arm-circles', nome: 'Cerchi delle braccia', dose: '10 avanti e 10 indietro', nota: 'Cerchi ampi e controllati: parti piccoli e allargali gradualmente.'},
+    {id: 'push-warm-thoracic-rotation', nome: 'Rotazione toracica in quadrupedia', dose: '8 per lato', nota: "Ruota il busto e porta un braccio verso l'alto, seguendolo con lo sguardo."},
+    {id: 'push-warm-band-pull-apart', nome: 'Band pull-apart', dose: '12-15 ripetizioni', nota: "Braccia tese davanti a te, apri l'elastico stringendo le scapole."},
+    {id: 'push-warm-dislocations', nome: 'Dislocazioni con bastone o elastico', dose: '10 ripetizioni', nota: 'Presa larga, braccia tese: porta il bastone dietro la testa senza piegare i gomiti.'},
+    {id: 'push-warm-scapular-pushups', nome: 'Flessioni scapolari', dose: '10 ripetizioni', nota: 'In plank a braccia tese, avvicina e allontana le scapole senza piegare i gomiti.'},
+    {id: 'push-warm-external-rotation', nome: 'Extrarotazione con elastico', dose: '12 per lato', nota: 'Gomito attaccato al fianco a 90°, ruota l’avambraccio verso l’esterno.'},
+    {id: 'push-warm-pushups', nome: 'Flessioni a corpo libero', dose: '8 ripetizioni lente', nota: 'Corpo in linea, gomiti a circa 45° dal busto, scendi con controllo.'},
+    {id: 'push-warm-face-pull', nome: 'Face pull con elastico', dose: '12 ripetizioni', nota: 'Tira l’elastico verso il viso con i gomiti alti, stringendo le scapole.'}
+  ]}
+];
+const riscaldamentoPull = () => [
+  {id: 'pull-warm-general', titolo: 'Generale', durata: '5 min', elementi: [
+    {id: 'pull-warm-cardio', nome: 'Vogatore, cyclette o camminata veloce', dose: '5 minuti', nota: 'Se hai un vogatore, usalo per simulare la tirata e scaldare dorsali e braccia. In alternativa, cyclette o camminata veloce fino a sentirti caldo e con il respiro leggermente accelerato.'}
+  ]},
+  {id: 'pull-warm-mobility', titolo: 'Mobilità e attivazione', durata: '', elementi: [
+    {id: 'pull-warm-arm-circles', nome: 'Cerchi delle braccia', dose: '10 avanti e 10 indietro', nota: 'Cerchi ampi e controllati: parti piccoli e allargali gradualmente.'},
+    {id: 'pull-warm-cat-cow', nome: 'Cat-cow', dose: '8 ripetizioni', nota: 'Alterna schiena inarcata e schiena incavata, seguendo il respiro.'},
+    {id: 'pull-warm-thoracic-rotation', nome: 'Rotazione toracica in quadrupedia', dose: '8 per lato', nota: "Ruota il busto e porta un braccio verso l'alto, seguendolo con lo sguardo."},
+    {id: 'pull-warm-dead-hang', nome: 'Dead hang', dose: '2 serie da 20-30 secondi', nota: 'Appeso alla sbarra a braccia tese, spalle lontane dalle orecchie: scalda presa e spalle.'},
+    {id: 'pull-warm-scapular-pullups', nome: 'Trazioni scapolari', dose: '8-10 ripetizioni', nota: 'Da appeso, abbassa le scapole e solleva il corpo di poco, senza piegare i gomiti.'},
+    {id: 'pull-warm-band-pull-apart', nome: 'Band pull-apart', dose: '12-15 ripetizioni', nota: "Braccia tese davanti a te, apri l'elastico stringendo le scapole."},
+    {id: 'pull-warm-bird-dog', nome: 'Bird dog', dose: '8 per lato', nota: 'Estendi un braccio e la gamba opposta mantenendo schiena e fianchi fermi.'},
+    {id: 'pull-warm-hip-hinge', nome: 'Hip hinge a corpo libero', dose: '10 ripetizioni', nota: 'Spingi i fianchi indietro con la schiena neutra: fissa la posizione del busto per il rematore.'}
+  ]}
+];
+const def = () => migra({versione: 12, daily: dailyDefault(), corrente: null, log: [], riscaldamentoStato: {giorno: '', schede: {}}, schede: [
+  {id: 'gambe', nome: 'Gambe', riscaldamento: riscaldamentoGambe(), es: [
     {id: 'squat', nome: 'Squat', tipo: 'classica', obiettivo: '3 × 10', alias: ['squat']},
     {id: 'rdl', nome: 'RDL', tipo: 'classica', obiettivo: '3 × 10', alias: ['rdl', 'stacco rumeno']}]},
-  {id: 'push', nome: 'Push', es: [
+  {id: 'push', nome: 'Push', riscaldamento: riscaldamentoPush(), es: [
     {id: 'dips', nome: 'Dips', tipo: '10x10', obiettivo: '10 × 10', pausa: 120, alias: ['dips', 'parallele']},
     {id: 'panca', nome: 'Flat bench press', tipo: 'classica', obiettivo: '3–4 × 10', alias: ['panca piana', 'panca', 'bench']},
     {id: 'military', nome: 'Military press', tipo: '10x10', obiettivo: '10 × 10', pausa: 120, alias: ['military press', 'military', 'lento avanti']}]},
-  {id: 'pull', nome: 'Pull', es: [
+  {id: 'pull', nome: 'Pull', riscaldamento: riscaldamentoPull(), es: [
     {id: 'rematore', nome: 'Rematore con bilanciere', tipo: '10x10', obiettivo: '10 × 10', pausa: 120, alias: ['rematore', 'rematori']},
     {id: 'trazioni', nome: 'Trazioni alla sbarra', tipo: '10x10', obiettivo: '10 × 10', pausa: 120, alias: ['trazioni', 'pull up', 'chin up']},
     {id: 'pullover', nome: 'Pull-over con manubri', tipo: 'classica', obiettivo: '3–4 × 15', alias: ['pull over', 'pullover']}]}
@@ -126,11 +202,60 @@ function migra(x) {
     });
     x.versione = 7;
   }
+  if (x.versione < 8) {
+    x.schede.forEach(s => { if (!Array.isArray(s.riscaldamento)) s.riscaldamento = s.id === 'gambe' ? riscaldamentoGambe() : []; });
+    x.riscaldamentoStato = {giorno: '', schede: {}};
+    x.versione = 8;
+  }
+  if (x.versione < 9) {
+    x.schede.forEach(s => {
+      if (s.id === 'push' && (!Array.isArray(s.riscaldamento) || !s.riscaldamento.length)) s.riscaldamento = riscaldamentoPush();
+    });
+    x.versione = 9;
+  }
+  if (x.versione < 10) {
+    const gambe = x.schede.find(s => s.id === 'gambe');
+    (gambe && gambe.riscaldamento || []).forEach(f => {
+      if (Array.isArray(f.elementi)) f.elementi = f.elementi.filter(x => x.id !== 'warm-hip-hinge');
+    });
+    if (x.riscaldamentoStato && x.riscaldamentoStato.schede && x.riscaldamentoStato.schede.gambe) {
+      delete x.riscaldamentoStato.schede.gambe['warm-hip-hinge'];
+    }
+    x.versione = 10;
+  }
+  if (x.versione < 11) {
+    const push = x.schede.find(s => s.id === 'push');
+    const fasi = push && push.riscaldamento || [];
+    let facePull;
+    fasi.forEach(f => {
+      if (!Array.isArray(f.elementi)) return;
+      f.elementi = f.elementi.filter(e => {
+        if (e.id !== 'push-warm-face-pull') return true;
+        if (!facePull) facePull = e;
+        return false;
+      });
+    });
+    const ultimaFase = fasi[fasi.length - 1];
+    if (facePull && ultimaFase) {
+      if (!Array.isArray(ultimaFase.elementi)) ultimaFase.elementi = [];
+      ultimaFase.elementi.push(facePull);
+    }
+    x.versione = 11;
+  }
+  if (x.versione < 12) {
+    x.schede.forEach(s => {
+      if (s.id === 'pull' && (!Array.isArray(s.riscaldamento) || !s.riscaldamento.length)) s.riscaldamento = riscaldamentoPull();
+    });
+    x.versione = 12;
+  }
+  x.schede.forEach(s => { if (!Array.isArray(s.riscaldamento)) s.riscaldamento = []; });
+  if (!x.riscaldamentoStato || typeof x.riscaldamentoStato !== 'object') x.riscaldamentoStato = {giorno: '', schede: {}};
+  if (!x.riscaldamentoStato.schede || typeof x.riscaldamentoStato.schede !== 'object') x.riscaldamentoStato.schede = {};
   return x;
 }
 function load() { try { const x = JSON.parse(localStorage.getItem(K)); if (x && x.versione) return migra(x); } catch (e) {} return def(); }
 function save() { try { localStorage.setItem(K, JSON.stringify(D)); } catch (e) {} }
-let D = load(), view = 'home', sched = D.schede[0].id, hist = '';
+let D = load(), view = 'home', sched = D.schede[0].id, hist = '', warmupIndex = 0, warmupReturnSched = sched;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const allEs = () => [...D.schede.flatMap(s => s.es), ...D.daily.es];
@@ -141,6 +266,11 @@ const attive = () => [...D.schede.filter(s => !s.arch).flatMap(s => s.es), ...(!
 const getEs = id => allEs().find(e => e.id === id);
 const isDailyEs = id => D.daily.es.some(e => e.id === id);
 const localDateKey = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+function statoRiscaldamento() {
+  const giorno = localDateKey(new Date());
+  if (D.riscaldamentoStato.giorno !== giorno) D.riscaldamentoStato = {giorno, schede: {}};
+  return D.riscaldamentoStato.schede;
+}
 const dailyLogs = day => D.log.filter(l => l.dailyId === 'daily' && l.dailyDate === day);
 const dailyDone = day => new Set(dailyLogs(day).map(l => l.esId));
 const fmt = ms => { ms = Math.max(0, Math.round(ms / 1000)); return String(Math.floor(ms / 60)).padStart(2, '0') + ':' + String(ms % 60).padStart(2, '0'); };
@@ -300,14 +430,121 @@ setInterval(() => { controllaPausa(); tick(); }, 100);
 /* ---- viste ---- */
 function render() {
   const nav = [['home', 'Allenamento'], ['storia', 'Storico'], ['modifica', 'Modifica']];
-  $('#nav').innerHTML = nav.map(([v, t]) => `<button data-v="${v}" class="${view === v || (v === 'home' && view === 'ses') ? 'on' : ''}">${t}</button>`).join('');
+  const warmupMode = view === 'warmup';
+  document.body.classList.toggle('warmup-mode', warmupMode);
+  $('#nav').style.display = warmupMode ? 'none' : '';
+  $('#nav').innerHTML = nav.map(([v, t]) => `<button data-v="${v}" class="${view === v || (v === 'home' && (view === 'ses' || warmupMode)) ? 'on' : ''}">${t}</button>`).join('');
   $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => {
     const editEsId = b.dataset.v === 'modifica' && view === 'ses' && D.corrente ? D.corrente.esId : null;
     view = b.dataset.v; delPend = null; render();
     if (editEsId) document.getElementById('edit-es-' + editEsId)?.scrollIntoView({behavior: 'smooth', block: 'center'});
   });
-  $('#app').innerHTML = ({home: vHome, ses: vSes, storia: vStoria, modifica: vModifica})[view]();
+  $('#app').innerHTML = ({home: vHome, ses: vSes, warmup: vWarmupPercorso, storia: vStoria, modifica: vModifica})[view]();
+  if (warmupMode) legaSwipeRiscaldamento();
   tick();
+}
+const immaginiRiscaldamento = {
+  'warm-cat-cow': 'assets/warmup-gambe/cat-cow.png',
+  'warm-worlds-greatest': 'assets/warmup-gambe/worlds-greatest-stretch.png',
+  'warm-walking-lunge': 'assets/warmup-gambe/affondi-camminati.png',
+  'warm-leg-swing': 'assets/warmup-gambe/leg-swing.png',
+  'warm-goblet-squat': 'assets/warmup-gambe/goblet-squat.png',
+  'warm-glute-bridge': 'assets/warmup-gambe/glute-bridge.png',
+  'warm-monster-walk': 'assets/warmup-gambe/monster-walk.png',
+  'push-warm-arm-circles': 'assets/warmup-push/cerchi-braccia.png',
+  'push-warm-thoracic-rotation': 'assets/warmup-push/rotazione-toracica.png',
+  'push-warm-band-pull-apart': 'assets/warmup-push/band-pull-apart.png',
+  'push-warm-dislocations': 'assets/warmup-push/dislocazioni.png',
+  'push-warm-scapular-pushups': 'assets/warmup-push/flessioni-scapolari.png',
+  'push-warm-face-pull': 'assets/warmup-push/face-pull.png',
+  'push-warm-external-rotation': 'assets/warmup-push/extrarotazione.png',
+  'push-warm-pushups': 'assets/warmup-push/flessioni.png',
+  'pull-warm-arm-circles': 'assets/warmup-pull/cerchi-braccia.png',
+  'pull-warm-cat-cow': 'assets/warmup-pull/cat-cow.png',
+  'pull-warm-thoracic-rotation': 'assets/warmup-pull/rotazione-toracica.png',
+  'pull-warm-dead-hang': 'assets/warmup-pull/dead-hang.png',
+  'pull-warm-scapular-pullups': 'assets/warmup-pull/trazioni-scapolari.png',
+  'pull-warm-band-pull-apart': 'assets/warmup-pull/band-pull-apart.png',
+  'pull-warm-bird-dog': 'assets/warmup-pull/bird-dog.png',
+  'pull-warm-hip-hinge': 'assets/warmup-pull/hip-hinge.png'
+};
+function elementiRiscaldamento(s) {
+  return (s.riscaldamento || []).flatMap(f => (f.elementi || []).map(x => ({...x, fase: f.titolo})));
+}
+function vRiscaldamento(s) {
+  const elementi = elementiRiscaldamento(s);
+  const checkSchede = statoRiscaldamento(), check = checkSchede[s.id] || {};
+  const totale = elementi.length;
+  if (!totale) return '';
+  const completati = elementi.filter(x => check[x.id]).length;
+  if (['gambe', 'push', 'pull'].includes(s.id)) return `<button class="card warmup-launch" onclick="apriRiscaldamento('${esc(s.id)}')"><span><b>Riscaldamento</b><small>${completati}/${totale} completati · Apri la sequenza</small></span><span aria-hidden="true">›</span></button>`;
+  const fasi = (s.riscaldamento || []).filter(f => f.elementi && f.elementi.length);
+  const contenuto = fasi.map(f => `<section class="warmup-phase"><h3>${esc(f.titolo)}${f.durata ? ' · ' + esc(f.durata) : ''}</h3>
+    ${f.elementi.map(x => `<label class="warmup-step ${check[x.id] ? 'done' : ''}"><input type="checkbox" ${check[x.id] ? 'checked' : ''} onchange="segnaWarmup('${esc(s.id)}','${esc(x.id)}',this.checked)"><span><b>${esc(x.nome)}</b>${x.dose ? ` · <span class="dose">${esc(x.dose)}</span>` : ''}${x.nota ? `<small>${esc(x.nota)}</small>` : ''}</span></label>`).join('')}</section>`).join('');
+  return `<details class="card warmup" open><summary><span>Riscaldamento</span><span class="mu">${completati}/${totale} completati</span></summary>${contenuto}<p class="mu">Al termine, inizia le serie di lavoro.</p></details>`;
+}
+function apriRiscaldamento(sid) {
+  warmupReturnSched = sid;
+  warmupIndex = 0;
+  view = 'warmup';
+  render();
+}
+function chiudiRiscaldamento() {
+  sched = warmupReturnSched;
+  view = 'home';
+  render();
+}
+function cambiaRiscaldamento(dir) {
+  const s = D.schede.find(x => x.id === warmupReturnSched);
+  if (!s) return;
+  const elementi = elementiRiscaldamento(s);
+  warmupIndex = Math.max(0, Math.min(elementi.length - 1, warmupIndex + dir));
+  render();
+}
+function vWarmupPercorso() {
+  const s = D.schede.find(x => x.id === warmupReturnSched);
+  if (!s) return '<h1>Riscaldamento non disponibile</h1><button onclick="chiudiRiscaldamento()">Torna all’allenamento</button>';
+  const elementi = elementiRiscaldamento(s);
+  if (!elementi.length) return `<div class="warmup-walkthrough"><button class="warmup-back" onclick="chiudiRiscaldamento()">‹ Allenamento</button><h1>Riscaldamento vuoto</h1><p class="mu">Aggiungi le attività in Modifica.</p></div>`;
+  warmupIndex = Math.max(0, Math.min(elementi.length - 1, warmupIndex));
+  const item = elementi[warmupIndex], checks = statoRiscaldamento()[s.id] || {};
+  const immagine = immaginiRiscaldamento[item.id];
+  const percentuale = Math.round(((warmupIndex + 1) / elementi.length) * 100);
+  const contenutoImmagine = immagine ? `<div class="warmup-slide-image"><img src="${immagine}" alt="Illustrazione: ${esc(item.nome)}" draggable="false"></div>` : '';
+  const avanti = warmupIndex === elementi.length - 1
+    ? `<button class="p" onclick="chiudiRiscaldamento()">Fine · Torna a ${esc(s.nome)}</button>`
+    : '<button class="p" onclick="cambiaRiscaldamento(1)">Avanti ›</button>';
+  return `<div class="warmup-walkthrough">
+    <button class="warmup-back" onclick="chiudiRiscaldamento()">‹ Allenamento</button>
+    <div class="warmup-progressline"><span>Riscaldamento · ${esc(s.nome)}</span><b>${warmupIndex + 1} di ${elementi.length}</b></div>
+    <div class="warmup-progress" role="progressbar" aria-label="Avanzamento riscaldamento" aria-valuemin="1" aria-valuemax="${elementi.length}" aria-valuenow="${warmupIndex + 1}"><span style="width:${percentuale}%"></span></div>
+    <article id="warmup-slide" class="card warmup-slide" aria-live="polite">
+      <p class="mu">${esc(item.fase)}</p>
+      <h1 tabindex="-1">${esc(item.nome)}</h1>
+      ${item.dose ? `<p class="warmup-dose">${esc(item.dose)}</p>` : ''}
+      ${contenutoImmagine}
+      ${item.nota ? `<p class="warmup-slide-note">${esc(item.nota)}</p>` : ''}
+      <div class="warmup-slide-check"><label><input type="checkbox" ${checks[item.id] ? 'checked' : ''} onchange="segnaWarmup('${esc(s.id)}','${esc(item.id)}',this.checked)">Completato</label></div>
+    </article>
+    <div class="warmup-slide-controls"><button onclick="cambiaRiscaldamento(-1)" ${warmupIndex === 0 ? 'disabled' : ''}>‹ Indietro</button>${avanti}</div>
+    <p class="mu" style="text-align:center">Scorri a destra o sinistra per cambiare esercizio.</p>
+  </div>`;
+}
+function legaSwipeRiscaldamento() {
+  const slide = $('#warmup-slide');
+  if (!slide) return;
+  let inizio = null;
+  slide.addEventListener('pointerdown', e => {
+    if (e.target.closest('button,input,label')) return;
+    inizio = {x: e.clientX, y: e.clientY};
+  }, {passive: true});
+  slide.addEventListener('pointerup', e => {
+    if (!inizio) return;
+    const dx = e.clientX - inizio.x, dy = e.clientY - inizio.y;
+    inizio = null;
+    if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy)) cambiaRiscaldamento(dx < 0 ? 1 : -1);
+  }, {passive: true});
+  slide.addEventListener('pointercancel', () => { inizio = null; }, {passive: true});
 }
 function vHome() {
   const att = D.schede.filter(x => !x.arch);
@@ -326,7 +563,7 @@ function vHome() {
     const info = l ? (l.tipo === 'density' ? `Ultimo: ${pesi(l)} kg · ${l.sets[0].rip || 0} rip in ${fmt(durataTot(l))}` : `Ultimo: ${pesi(l)} kg · totale ${fmt(durataTot(l))}`) : 'Nessun dato';
     return `<button class="es ${on ? 'on' : ''}" onclick="openEs('${e.id}')" ${off ? 'disabled' : ''}><span><b>${esc(e.nome)}</b><br><span class="mu">${esc(e.obiettivo)} · ${info}</span></span><span>${on ? '<span class="live"></span>' : '›'}</span></button>`;
   }).join('');
-  return `<h1>Allenamento</h1>${banner}<div class="row tabs" style="margin-bottom:12px">${tabs}</div>${list || '<p class="mu">Nessun esercizio in questa scheda.</p>'}`;
+  return `<h1>Allenamento</h1>${banner}<div class="row tabs" style="margin-bottom:12px">${tabs}</div>${vRiscaldamento(s)}${list || '<p class="mu">Nessun esercizio in questa scheda.</p>'}`;
 }
 function vDaily(tabs) {
   const giorno = localDateKey(new Date()), fatti = dailyDone(giorno);
@@ -416,6 +653,21 @@ function cardEs(e, s, ie, na, att, daily = false) {
     <div class="row end">${daily ? '' : `<div><label>Scheda</label><select onchange="sposta('${e.id}',this.value)" ${d}>${opts}</select></div>`}
     <button onclick="${archAction}">${off ? 'Ripristina' : 'Archivia'}</button></div></div>`;
 }
+function editorRiscaldamento(s) {
+  const fasi = s.riscaldamento || [];
+  const contenuto = fasi.map((f, pi) => `<div class="warmup-phase-editor">
+    <div class="row end"><div><label>Fase</label><input value="${esc(f.titolo)}" onchange="modFaseWarmup('${s.id}',${pi},'titolo',this.value)"></div>
+    <div><label>Durata (facoltativa)</label><input value="${esc(f.durata)}" onchange="modFaseWarmup('${s.id}',${pi},'durata',this.value)"></div>
+    <button class="sq" aria-label="Elimina fase" onclick="rimuoviFaseWarmup('${s.id}',${pi})">×</button></div>
+    ${(f.elementi || []).map((x, xi) => `<div class="warmup-item-editor">
+      <div class="row end"><div><label>Attività</label><input value="${esc(x.nome)}" onchange="modElementoWarmup('${s.id}',${pi},${xi},'nome',this.value)"></div>
+      <div><label>Dose / ripetizioni</label><input value="${esc(x.dose)}" onchange="modElementoWarmup('${s.id}',${pi},${xi},'dose',this.value)"></div>
+      <button class="sq" aria-label="Elimina attività" onclick="rimuoviElementoWarmup('${s.id}',${pi},${xi})">×</button></div>
+      <label>Note</label><textarea rows="2" onchange="modElementoWarmup('${s.id}',${pi},${xi},'nota',this.value)">${esc(x.nota)}</textarea></div>`).join('')}
+    <button style="margin-top:8px" onclick="aggiungiElementoWarmup('${s.id}',${pi})">+ Attività</button>
+  </div>`).join('');
+  return `<details class="card warmup-editor"><summary>Riscaldamento · ${fasi.length} fasi</summary>${contenuto}<button style="margin-top:10px" onclick="aggiungiFaseWarmup('${s.id}')">+ Fase</button></details>`;
+}
 function vModifica() {
   const att = D.schede.filter(s => !s.arch), tutte = [...att, ...D.schede.filter(s => s.arch)];
   const cards = tutte.map(s => {
@@ -427,7 +679,7 @@ function vModifica() {
       ${off ? `<p class="mu" style="margin:8px 0 0">${s.es.length} esercizi conservati con il loro storico.</p>` : ''}</div>`;
     if (off) return head;
     const na = s.es.filter(e => !e.arch).length, ord = [...s.es.filter(e => !e.arch), ...s.es.filter(e => e.arch)];
-    return head + ord.map((e, i) => cardEs(e, s, i, na, att)).join('') + `<button onclick="nuovo('${s.id}')">+ Aggiungi esercizio a ${esc(s.nome)}</button>`;
+    return head + editorRiscaldamento(s) + ord.map((e, i) => cardEs(e, s, i, na, att)).join('') + `<button onclick="nuovo('${s.id}')">+ Aggiungi esercizio a ${esc(s.nome)}</button>`;
   }).join('');
   const dailyOrd = [...D.daily.es.filter(e => !e.arch), ...D.daily.es.filter(e => e.arch)];
   const dailyCard = `<h2>Daily</h2><div class="card sch ${D.daily.arch ? 'off' : ''}"><div class="row end"><b>Daily</b><button onclick="archDaily()">${D.daily.arch ? 'Ripristina' : 'Archivia'}</button></div>${D.daily.arch ? '<p class="mu">Daily archiviata: gli esercizi e lo storico sono conservati.</p>' : '<p class="mu">Routine giornaliera; ordine degli esercizi e timer configurabili qui.</p>'}</div>
@@ -441,6 +693,35 @@ function ed(id, k, v) {
   save();
 }
 function edS(id, k, v) { D.schede.find(s => s.id === id)[k] = v; save(); }
+function segnaWarmup(sid, id, checked) {
+  const checks = statoRiscaldamento();
+  if (!checks[sid]) checks[sid] = {};
+  if (checked) checks[sid][id] = true; else delete checks[sid][id];
+  save(); render();
+}
+const nuovoIdWarmup = () => 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function aggiungiFaseWarmup(sid) {
+  D.schede.find(s => s.id === sid).riscaldamento.push({id: nuovoIdWarmup(), titolo: 'Nuova fase', durata: '', elementi: []});
+  save(); render();
+}
+function rimuoviFaseWarmup(sid, pi) {
+  const fase = D.schede.find(s => s.id === sid).riscaldamento.splice(pi, 1)[0];
+  const checks = statoRiscaldamento()[sid] || {};
+  (fase.elementi || []).forEach(x => delete checks[x.id]);
+  save(); render();
+}
+function modFaseWarmup(sid, pi, k, v) { D.schede.find(s => s.id === sid).riscaldamento[pi][k] = v; save(); }
+function aggiungiElementoWarmup(sid, pi) {
+  D.schede.find(s => s.id === sid).riscaldamento[pi].elementi.push({id: nuovoIdWarmup(), nome: 'Nuova attività', dose: '', nota: ''});
+  save(); render();
+}
+function rimuoviElementoWarmup(sid, pi, xi) {
+  const elemento = D.schede.find(s => s.id === sid).riscaldamento[pi].elementi.splice(xi, 1)[0];
+  const checks = statoRiscaldamento()[sid] || {};
+  delete checks[elemento.id];
+  save(); render();
+}
+function modElementoWarmup(sid, pi, xi, k, v) { D.schede.find(s => s.id === sid).riscaldamento[pi].elementi[xi][k] = v; save(); }
 function scambia(arr, att, id, dir) {
   const i = att.findIndex(x => x.id === id), j = i + dir; if (i < 0 || j < 0 || j >= att.length) return;
   const a = arr.indexOf(att[i]), b = arr.indexOf(att[j]); [arr[a], arr[b]] = [arr[b], arr[a]]; save(); render();
