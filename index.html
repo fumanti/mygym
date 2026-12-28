@@ -60,8 +60,36 @@ button:disabled,input:disabled,select:disabled{opacity:.4;cursor:not-allowed}
 .warmup-step small{display:block;color:var(--mu);font-size:.85rem}
 .warmup-step.done>span{opacity:.55}
 .warmup-phase-editor{border-top:1px solid var(--ln);padding-top:8px;margin-top:8px}
-.warmup-item-editor{border-top:1px solid var(--ln);padding-top:8px;margin-top:8px}
-.warmup-item-editor textarea{min-height:54px}
+.warmup-item-card{padding:8px 10px;margin:8px 0;background:var(--bg);border:1px solid var(--ln);border-radius:10px}
+.warmup-item-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.warmup-item-editor{min-width:0}
+.warmup-item-editor>summary{display:flex;align-items:center;min-width:0;min-height:36px;list-style:none;cursor:pointer}
+.warmup-item-editor>summary::-webkit-details-marker{display:none}
+.warmup-item-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.warmup-item-title small{color:var(--mu);font-weight:400;font-size:.82rem}
+.warmup-item-title:before{content:"›";display:inline-block;margin-right:8px;transition:transform .15s ease}
+.warmup-item-editor[open]>summary .warmup-item-title:before{transform:rotate(90deg)}
+.warmup-item-actions{display:flex;align-items:center;gap:4px}
+.warmup-item-actions>.sq,.warmup-item-menu>summary{width:36px;height:36px;min-height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.warmup-item-menu{position:relative}
+.warmup-item-menu>summary{list-style:none;cursor:pointer;border:1px solid var(--ln);border-radius:8px}
+.warmup-item-menu>summary::-webkit-details-marker{display:none}
+.warmup-item-menu>button{position:absolute;z-index:2;right:0;top:calc(100% + 4px);white-space:nowrap}
+.warmup-item-fields{min-width:0;padding-top:8px}
+.warmup-item-basics{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:8px}
+.warmup-item-basics label,.warmup-image-advanced label{min-width:0;margin:0}
+.warmup-item-basics input{min-width:0}
+.warmup-note-editor{margin-top:8px}
+.warmup-note-editor textarea{display:block;min-height:42px;overflow:hidden;resize:none}
+.warmup-note-editor textarea[hidden],.warmup-note-editor button[hidden]{display:none}
+.warmup-add-note{padding:7px 10px;font-size:.9rem}
+.warmup-image-row{display:flex;align-items:center;gap:8px;margin-top:8px;min-width:0}
+.warmup-image-preview{width:44px;height:44px;flex:0 0 44px;object-fit:contain;background:#f1f3f7;border:1px solid var(--ln);border-radius:7px}
+.warmup-image-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mu);font-size:.82rem}
+.warmup-image-advanced{flex:0 0 auto}
+.warmup-image-advanced>summary{cursor:pointer;color:var(--ac);font-size:.85rem}
+.warmup-image-advanced label{display:block;width:min(240px,70vw);margin-top:6px}
+@media(max-width:399px){.warmup-item-basics{grid-template-columns:minmax(0,1fr)}}
 .warmup-launch{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;text-align:left}
 .warmup-launch small{display:block;color:var(--mu);font-size:.85rem}
 .warmup-walkthrough{max-width:560px;margin:0 auto}
@@ -255,7 +283,7 @@ function migra(x) {
 }
 function load() { try { const x = JSON.parse(localStorage.getItem(K)); if (x && x.versione) return migra(x); } catch (e) {} return def(); }
 function save() { try { localStorage.setItem(K, JSON.stringify(D)); } catch (e) {} }
-let D = load(), view = 'home', sched = D.schede[0].id, hist = '', warmupIndex = 0, warmupReturnSched = sched;
+let D = load(), view = 'home', sched = D.schede[0].id, hist = '', warmupIndex = 0, warmupReturnSched = sched, warmupOpenItemId = null;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const allEs = () => [...D.schede.flatMap(s => s.es), ...D.daily.es];
@@ -430,6 +458,7 @@ setInterval(() => { controllaPausa(); tick(); }, 100);
 /* ---- viste ---- */
 function render() {
   const nav = [['home', 'Allenamento'], ['storia', 'Storico'], ['modifica', 'Modifica']];
+  const warmupEditorsAperti = new Set([...$('#app').querySelectorAll('.warmup-editor[open]')].map(el => el.dataset.sid));
   const warmupMode = view === 'warmup';
   document.body.classList.toggle('warmup-mode', warmupMode);
   $('#nav').style.display = warmupMode ? 'none' : '';
@@ -440,8 +469,35 @@ function render() {
     if (editEsId) document.getElementById('edit-es-' + editEsId)?.scrollIntoView({behavior: 'smooth', block: 'center'});
   });
   $('#app').innerHTML = ({home: vHome, ses: vSes, warmup: vWarmupPercorso, storia: vStoria, modifica: vModifica})[view]();
+  $('#app').querySelectorAll('.warmup-editor').forEach(el => { if (warmupEditorsAperti.has(el.dataset.sid)) el.open = true; });
+  $('#app').querySelectorAll('.warmup-item-card').forEach(card => {
+    const textarea = card.querySelector('.warmup-note:not([hidden])');
+    if (card.querySelector('.warmup-item-editor').open && textarea) autoResizeWarmup(textarea);
+  });
   if (warmupMode) legaSwipeRiscaldamento();
   tick();
+}
+function autoResizeWarmup(textarea) {
+  textarea.style.height = 'auto';
+  textarea.style.height = `${textarea.scrollHeight}px`;
+}
+function accordionWarmupToggle(details) {
+  const fields = details.closest('.warmup-item-card').querySelector('.warmup-item-fields');
+  if (details.open) {
+    warmupOpenItemId = details.dataset.itemId;
+    document.querySelectorAll('.warmup-item-editor[open]').forEach(other => {
+      if (other !== details) {
+        other.open = false;
+        other.closest('.warmup-item-card').querySelector('.warmup-item-fields').hidden = true;
+      }
+    });
+    fields.hidden = false;
+    const textarea = fields.querySelector('.warmup-note:not([hidden])');
+    if (textarea) autoResizeWarmup(textarea);
+  } else if (warmupOpenItemId === details.dataset.itemId) {
+    warmupOpenItemId = null;
+    fields.hidden = true;
+  }
 }
 const immaginiRiscaldamento = {
   'warm-cat-cow': 'assets/warmup/cat-cow.png',
@@ -501,6 +557,15 @@ function cambiaRiscaldamento(dir) {
   warmupIndex = Math.max(0, Math.min(elementi.length - 1, warmupIndex + dir));
   render();
 }
+function nomeFileWarmup(item) {
+  if (typeof item.fileImmagine === 'string') return item.fileImmagine;
+  const percorso = immaginiRiscaldamento[item.id];
+  return percorso ? percorso.slice(percorso.lastIndexOf('/') + 1) : '';
+}
+function percorsoImmagineWarmup(item) {
+  const nome = nomeFileWarmup(item).trim();
+  return nome && !/[\\/]/.test(nome) ? `assets/warmup/${encodeURIComponent(nome)}` : '';
+}
 function vWarmupPercorso() {
   const s = D.schede.find(x => x.id === warmupReturnSched);
   if (!s) return '<h1>Riscaldamento non disponibile</h1><button onclick="chiudiRiscaldamento()">Torna all’allenamento</button>';
@@ -508,7 +573,7 @@ function vWarmupPercorso() {
   if (!elementi.length) return `<div class="warmup-walkthrough"><button class="warmup-back" onclick="chiudiRiscaldamento()">‹ Allenamento</button><h1>Riscaldamento vuoto</h1><p class="mu">Aggiungi le attività in Modifica.</p></div>`;
   warmupIndex = Math.max(0, Math.min(elementi.length - 1, warmupIndex));
   const item = elementi[warmupIndex], checks = statoRiscaldamento()[s.id] || {};
-  const immagine = immaginiRiscaldamento[item.id];
+  const immagine = percorsoImmagineWarmup(item);
   const percentuale = Math.round(((warmupIndex + 1) / elementi.length) * 100);
   const contenutoImmagine = immagine ? `<div class="warmup-slide-image"><img src="${immagine}" alt="Illustrazione: ${esc(item.nome)}" draggable="false"></div>` : '';
   const avanti = warmupIndex === elementi.length - 1
@@ -655,18 +720,45 @@ function cardEs(e, s, ie, na, att, daily = false) {
 }
 function editorRiscaldamento(s) {
   const fasi = s.riscaldamento || [];
-  const contenuto = fasi.map((f, pi) => `<div class="warmup-phase-editor">
+  const contenuto = fasi.map((f, pi) => {
+    const elementi = f.elementi || [];
+    return `<div class="warmup-phase-editor">
     <div class="row end"><div><label>Fase</label><input value="${esc(f.titolo)}" onchange="modFaseWarmup('${s.id}',${pi},'titolo',this.value)"></div>
     <div><label>Durata (facoltativa)</label><input value="${esc(f.durata)}" onchange="modFaseWarmup('${s.id}',${pi},'durata',this.value)"></div>
     <button class="sq" aria-label="Elimina fase" onclick="rimuoviFaseWarmup('${s.id}',${pi})">×</button></div>
-    ${(f.elementi || []).map((x, xi) => `<div class="warmup-item-editor">
-      <div class="row end"><div><label>Attività</label><input value="${esc(x.nome)}" onchange="modElementoWarmup('${s.id}',${pi},${xi},'nome',this.value)"></div>
-      <div><label>Dose / ripetizioni</label><input value="${esc(x.dose)}" onchange="modElementoWarmup('${s.id}',${pi},${xi},'dose',this.value)"></div>
-      <button class="sq" aria-label="Elimina attività" onclick="rimuoviElementoWarmup('${s.id}',${pi},${xi})">×</button></div>
-      <label>Note</label><textarea rows="2" onchange="modElementoWarmup('${s.id}',${pi},${xi},'nota',this.value)">${esc(x.nota)}</textarea></div>`).join('')}
+    ${elementi.map((x, xi) => {
+      const nomeFile = nomeFileWarmup(x), immagine = percorsoImmagineWarmup(x);
+      return `<div class="warmup-item-card">
+      <div class="warmup-item-header"><details class="warmup-item-editor" data-item-id="${esc(x.id)}" ${warmupOpenItemId === x.id ? 'open' : ''} ontoggle="accordionWarmupToggle(this)">
+      <summary><span class="warmup-item-title">${xi + 1} · ${esc(x.nome)}${x.dose ? `<small> · ${esc(x.dose)}</small>` : ''}</span></summary></details>
+      <div class="warmup-item-actions">
+        <button class="sq" aria-label="Sposta attività su" onclick="spostaElementoWarmup('${s.id}',${pi},${xi},-1)" ${xi === 0 ? 'disabled' : ''}>${CHU}</button>
+        <button class="sq" aria-label="Sposta attività giù" onclick="spostaElementoWarmup('${s.id}',${pi},${xi},1)" ${xi === elementi.length - 1 ? 'disabled' : ''}>${CHD}</button>
+        <details class="warmup-item-menu"><summary aria-label="Altre azioni">⋯</summary><button class="dng" onclick="rimuoviElementoWarmup('${s.id}',${pi},${xi})">Elimina attività</button></details>
+      </div>
+      </div>
+      <div class="warmup-item-fields" ${warmupOpenItemId === x.id ? '' : 'hidden'}>
+        <div class="warmup-item-basics">
+          <label>Attività<input value="${esc(x.nome)}" onchange="aggiornaElementoWarmup(this,'${s.id}',${pi},${xi},'nome')"></label>
+          <label>Dose<input value="${esc(x.dose)}" onchange="aggiornaElementoWarmup(this,'${s.id}',${pi},${xi},'dose')"></label>
+        </div>
+        <div class="warmup-note-editor">
+          <button type="button" class="warmup-add-note" ${x.nota ? 'hidden' : ''} onclick="mostraNotaWarmup(this)">+ Aggiungi nota</button>
+          <textarea class="warmup-note" rows="1" aria-label="Note" ${x.nota ? '' : 'hidden'} oninput="autoResizeWarmup(this)" onchange="salvaNotaWarmup(this,'${s.id}',${pi},${xi})">${esc(x.nota)}</textarea>
+        </div>
+        <div class="warmup-image-row">
+          <img class="warmup-image-preview" ${immagine ? `src="${immagine}"` : ''} alt="" ${immagine ? '' : 'hidden'}>
+          <span class="warmup-image-name">${esc(nomeFile || 'Nessuna immagine')}</span>
+          <details class="warmup-image-advanced"><summary>Avanzate</summary>
+            <label>File immagine<input value="${esc(nomeFile)}" placeholder="es. cat-cow.png" onchange="aggiornaFileImmagineWarmup(this,'${s.id}',${pi},${xi})"></label>
+          </details>
+        </div>
+      </div></div>`;
+    }).join('')}
     <button style="margin-top:8px" onclick="aggiungiElementoWarmup('${s.id}',${pi})">+ Attività</button>
-  </div>`).join('');
-  return `<details class="card warmup-editor"><summary>Riscaldamento · ${fasi.length} fasi</summary>${contenuto}<button style="margin-top:10px" onclick="aggiungiFaseWarmup('${s.id}')">+ Fase</button></details>`;
+  </div>`;
+  }).join('');
+  return `<details class="card warmup-editor" data-sid="${esc(s.id)}"><summary>Riscaldamento · ${fasi.length} fasi</summary>${contenuto}<button style="margin-top:10px" onclick="aggiungiFaseWarmup('${s.id}')">+ Fase</button></details>`;
 }
 function vModifica() {
   const att = D.schede.filter(s => !s.arch), tutte = [...att, ...D.schede.filter(s => s.arch)];
@@ -707,7 +799,7 @@ function aggiungiFaseWarmup(sid) {
 function rimuoviFaseWarmup(sid, pi) {
   const fase = D.schede.find(s => s.id === sid).riscaldamento.splice(pi, 1)[0];
   const checks = statoRiscaldamento()[sid] || {};
-  (fase.elementi || []).forEach(x => delete checks[x.id]);
+  (fase.elementi || []).forEach(x => { delete checks[x.id]; if (warmupOpenItemId === x.id) warmupOpenItemId = null; });
   save(); render();
 }
 function modFaseWarmup(sid, pi, k, v) { D.schede.find(s => s.id === sid).riscaldamento[pi][k] = v; save(); }
@@ -715,13 +807,53 @@ function aggiungiElementoWarmup(sid, pi) {
   D.schede.find(s => s.id === sid).riscaldamento[pi].elementi.push({id: nuovoIdWarmup(), nome: 'Nuova attività', dose: '', nota: ''});
   save(); render();
 }
+function spostaElementoWarmup(sid, pi, xi, dir) {
+  const elementi = D.schede.find(s => s.id === sid).riscaldamento[pi].elementi;
+  const destinazione = xi + dir;
+  if (destinazione < 0 || destinazione >= elementi.length) return;
+  [elementi[xi], elementi[destinazione]] = [elementi[destinazione], elementi[xi]];
+  save(); render();
+}
 function rimuoviElementoWarmup(sid, pi, xi) {
   const elemento = D.schede.find(s => s.id === sid).riscaldamento[pi].elementi.splice(xi, 1)[0];
   const checks = statoRiscaldamento()[sid] || {};
   delete checks[elemento.id];
+  if (warmupOpenItemId === elemento.id) warmupOpenItemId = null;
   save(); render();
 }
 function modElementoWarmup(sid, pi, xi, k, v) { D.schede.find(s => s.id === sid).riscaldamento[pi].elementi[xi][k] = v; save(); }
+function aggiornaElementoWarmup(input, sid, pi, xi, chiave) {
+  modElementoWarmup(sid, pi, xi, chiave, input.value);
+  const item = input.closest('.warmup-item-editor');
+  const elementi = D.schede.find(s => s.id === sid).riscaldamento[pi].elementi;
+  const x = elementi[xi], title = item.querySelector('.warmup-item-title');
+  title.textContent = `${xi + 1} · ${x.nome}`;
+  if (x.dose) { const dose = document.createElement('small'); dose.textContent = ` · ${x.dose}`; title.append(dose); }
+}
+function mostraNotaWarmup(button) {
+  const textarea = button.nextElementSibling;
+  button.hidden = true;
+  textarea.hidden = false;
+  autoResizeWarmup(textarea);
+  textarea.focus();
+}
+function salvaNotaWarmup(textarea, sid, pi, xi) {
+  modElementoWarmup(sid, pi, xi, 'nota', textarea.value);
+  if (!textarea.value.trim()) {
+    textarea.value = '';
+    textarea.hidden = true;
+    textarea.previousElementSibling.hidden = false;
+  }
+}
+function aggiornaFileImmagineWarmup(input, sid, pi, xi) {
+  modElementoWarmup(sid, pi, xi, 'fileImmagine', input.value);
+  const item = D.schede.find(s => s.id === sid).riscaldamento[pi].elementi[xi];
+  const row = input.closest('.warmup-item-card').querySelector('.warmup-image-row');
+  const img = row.querySelector('.warmup-image-preview'), path = percorsoImmagineWarmup(item), name = nomeFileWarmup(item);
+  img.hidden = !path;
+  if (path) img.src = path; else img.removeAttribute('src');
+  row.querySelector('.warmup-image-name').textContent = name || 'Nessuna immagine';
+}
 function scambia(arr, att, id, dir) {
   const i = att.findIndex(x => x.id === id), j = i + dir; if (i < 0 || j < 0 || j >= att.length) return;
   const a = arr.indexOf(att[i]), b = arr.indexOf(att[j]); [arr[a], arr[b]] = [arr[b], arr[a]]; save(); render();
