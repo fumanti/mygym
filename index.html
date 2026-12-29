@@ -53,6 +53,7 @@ button:disabled,input:disabled,select:disabled{opacity:.4;cursor:not-allowed}
 .card>.row.end:last-child{margin-top:8px}
 .warmup summary,.warmup-editor summary{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;font-weight:700}
 .warmup-phase+.warmup-phase{margin-top:12px}
+.row>.warmup-phase-duration{flex:0 0 auto;width:min-content;min-width:4.8rem}.warmup-phase-duration input{width:0;min-width:100%}
 .warmup-phase h3{font-size:.95rem;margin:14px 0 6px}
 .warmup-step{display:flex!important;align-items:flex-start;gap:10px;border-top:1px solid var(--ln);padding:8px 0;margin:0!important;color:var(--tx)!important;font-size:.9rem!important}
 .warmup-step input{width:20px;min-height:20px;flex:0 0 auto;margin:2px 0 0;accent-color:var(--ac)}
@@ -70,7 +71,9 @@ button:disabled,input:disabled,select:disabled{opacity:.4;cursor:not-allowed}
 .warmup-item-title:before{content:"›";display:inline-block;margin-right:8px;transition:transform .15s ease}
 .warmup-item-editor[open]>summary .warmup-item-title:before{transform:rotate(90deg)}
 .warmup-item-actions{display:flex;align-items:center;gap:4px}
-.warmup-drag-handle{width:40px;height:36px;min-height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:grab;touch-action:none}
+.warmup-drag-handle{width:40px;height:36px;min-height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;background:transparent;border:0;color:var(--mu)}
+@media (hover:hover){.warmup-drag-handle:hover{color:var(--tx)}}
+.warmup-drag-handle:active,.warmup-item-card.is-dragging .warmup-drag-handle{color:var(--ac)}
 .warmup-drag-handle:active{cursor:grabbing}
 .warmup-item-card.is-dragging{opacity:.55}
 .warmup-item-card.is-drop-target{border-color:var(--ac)}
@@ -727,7 +730,7 @@ function editorRiscaldamento(s) {
     const elementi = f.elementi || [];
     return `<div class="warmup-phase-editor">
     <div class="row end"><div><label>Fase</label><input value="${esc(f.titolo)}" onchange="modFaseWarmup('${s.id}',${pi},'titolo',this.value)"></div>
-    <div><label>Durata (facoltativa)</label><input value="${esc(f.durata)}" onchange="modFaseWarmup('${s.id}',${pi},'durata',this.value)"></div>
+    <div class="warmup-phase-duration"><label>Durata</label><input value="${esc(f.durata)}" onchange="modFaseWarmup('${s.id}',${pi},'durata',this.value)"></div>
     <button class="sq" aria-label="Elimina fase" onclick="rimuoviFaseWarmup('${s.id}',${pi})">×</button></div>
     ${elementi.map((x, xi) => {
       const nomeFile = nomeFileWarmup(x), immagine = percorsoImmagineWarmup(x);
@@ -735,7 +738,7 @@ function editorRiscaldamento(s) {
       <div class="warmup-item-header"><details class="warmup-item-editor" data-item-id="${esc(x.id)}" ${warmupOpenItemId === x.id ? 'open' : ''} ontoggle="accordionWarmupToggle(this)">
       <summary><span class="warmup-item-title">${esc(x.nome)}</span></summary></details>
       <div class="warmup-item-actions">
-        <button type="button" class="warmup-drag-handle" aria-label="Sposta attività" title="Trascina per riordinare" onpointerdown="iniziaRiordinoWarmup(event,'${s.id}',${pi})"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 8.5 6.5h7L12 3Zm0 18 3.5-3.5h-7L12 21Z" fill="currentColor" stroke="none"/><path d="M5 9h14M5 15h14"/></svg></button>
+        <button type="button" class="warmup-drag-handle" aria-label="Sposta attività" title="Trascina per riordinare" onpointerdown="iniziaRiordinoWarmup(event,'${s.id}',${pi})"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 7.5 7h9L12 2Z" fill="currentColor" stroke="none"/><path d="M12 22 16.5 17h-9L12 22Z" fill="currentColor" stroke="none"/><path d="M4 10h16M4 14h16"/></svg></button>
       </div>
       </div>
       <div class="warmup-item-fields" ${warmupOpenItemId === x.id ? '' : 'hidden'}>
