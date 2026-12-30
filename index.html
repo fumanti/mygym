@@ -32,22 +32,20 @@ input,select{min-height:42px;background:var(--bg);border:1px solid var(--ln);bor
 .mini{width:100%;min-width:0;min-height:36px;padding:4px 2px;text-align:center;-moz-appearance:textfield;appearance:textfield}
 .mini::-webkit-inner-spin-button,.mini::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.hd button{padding:6px 12px;min-height:38px;font-size:.85rem;flex:0 0 auto}
-.history-item{padding:9px 0}.history-item+.history-item{border-top:1px solid var(--ln)}
-.history-item>summary{display:flex;align-items:flex-start;gap:8px;cursor:pointer;list-style:none}
+.history-item+.history-item{border-top:1px solid var(--ln)}
+.history-item>summary{display:flex;align-items:flex-start;gap:2px;cursor:pointer;list-style:none;min-height:44px}
 .history-item>summary::-webkit-details-marker{display:none}
-.history-toggle{flex:0 0 12px;color:var(--ac);font-weight:700;transition:transform .15s ease}
+.history-toggle{flex:0 0 30px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:24px;line-height:1;transition:transform .15s ease}
 .history-item[open] .history-toggle{transform:rotate(90deg)}
-.history-summary{flex:1;min-width:0}
-.history-line{display:flex;align-items:baseline;justify-content:space-between;gap:0;flex-wrap:wrap;width:100%}
-.history-name{font-weight:700}
-.history-info{white-space:nowrap}
-.history-info:before{content:"   "}
-.history-item[open] .history-line{font-weight:700}
-.history-detail{margin:12px 0 2px 20px;padding:12px;background:var(--bg);border:1px solid var(--ln);border-radius:12px}
-.history-set-controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:16px}
-.history-set-controls button{padding:10px 8px;min-height:48px}
-.history-set-controls .dng{color:var(--rd)}
-.history-save-note{color:var(--mu);margin:12px 0 0;font-size:.9rem}
+.history-summary{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;padding:4px 0;box-sizing:border-box}
+.history-line{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:.85em;width:100%;font-size:.94rem}
+.history-name{font-weight:700;white-space:nowrap}
+.history-info{white-space:nowrap}.history-info .mu{font-size:.875rem}
+.history-detail{margin:0 0 10px;padding:10px;background:#172029;border:1px solid var(--ln);border-radius:10px}
+.history-set-controls{display:flex;gap:8px;margin-top:10px}
+.history-set-controls button{flex:1;min-height:44px;padding:0 8px;font-size:.88rem}
+.history-set-controls button:last-child{color:var(--rd)}
+.history-save-note{color:var(--mu);margin:8px 0 0;font-size:.78rem}
 .grp{padding:0 12px}.ses{padding:12px 0}.ses+.ses{border-top:1px solid var(--ln)}
 .gd::first-letter{text-transform:uppercase}
 .gd .sc{color:var(--mu);font-weight:500}
@@ -327,14 +325,13 @@ const fmt = ms => { ms = Math.max(0, Math.round(ms / 1000)); return String(Math.
 const lastLog = id => D.log.filter(l => l.esId === id).slice(-1)[0];
 const pesi = l => {
   const p = l.sets.map(s => s.peso ?? l.peso).map(x => (x === '' || x == null) ? '0' : x); /* nessun peso = 0 */
+  if (p.every(x => x === p[0])) return p[0];
   const n = p.map(Number).filter(x => !isNaN(x));
-  if (!n.length || n.every(x => x === 0)) return '';
-  const min = Math.min(...n), max = Math.max(...n);
-  return min === max ? String(min) : min + '-' + max;
+  return p.length <= 4 || !n.length ? p.join('/') : Math.min(...n) + '–' + Math.max(...n); /* tante serie: solo l'intervallo, per non andare a capo */
 };
-const ripTxt = l => { if (l.tipo === 'density') return `${l.sets[0].rip || 0} rip`;
+const ripTxt = l => { if (l.tipo === 'density') return `${l.sets[0].rip || 0} rip · Density`;
   if (l.tipo === 'cedimento') return `${l.sets[0].rip || 0} rip · serie singola`;
-  const r = l.sets.map(s => s.rip); return r.every(x => x === r[0]) ? `${r.length} serie × ${r[0]} rip` : `${r.join('/')} rip`; };
+  const r = l.sets.map(s => s.rip); return r.every(x => x === r[0]) ? `${r.length} serie × ${r[0]} rip` : `${r.length} serie · ${r.join('/')} rip`; };
 const durataD = e => e.durata || 300; /* Density: durata del timer in secondi (default 5 min) */
 const defRip = e => { if (e.tipo === 'density') return 0; const m = /×\s*(\d+)/.exec(e.obiettivo || ''); return m ? +m[1] : 10; };
 
@@ -678,10 +675,18 @@ function vSes() {
   <div class="row"><button onclick="undo()">Annulla ultima</button><button onclick="finish()">Termina esercizio</button></div>
   <h2>Serie di oggi</h2>${sets ? `<div class="set h${dens ? ' c4' : ''}"><span>Serie</span><span>Rip</span><span>Kg</span><span class="r">Durata</span>${dens ? '' : '<span class="r">Pausa</span>'}</div>` + sets : '<p class="mu">Ancora nessuna serie.</p>'}`;
 }
-const durataSerie = sets => { const a = sets[0], b = sets[sets.length - 1]; return a && b && b.fine && a.inizio ? b.fine - a.inizio : 0; };
-const durataTot = l => l.durata != null ? l.durata : durataSerie(l.sets);
-let delPend = null, delTimer = null, histOpen = new Set();
+const durataSerie = sets => { const t = sets.filter(x => x.inizio && x.fine); return t.length ? t[t.length - 1].fine - t[0].inizio : 0; }; /* le serie aggiunte a mano (senza orari) non contano */
+const durataTot = l => durataSerie(l.sets);
+const stoDens = l => l.tipo === 'density' || l.tipo === 'cedimento'; /* serie unica */
+const pesiSto = l => { /* intestazione: solo min e max; tutti 0 = niente kg */
+  const p = l.sets.map(x => Number(x.peso ?? l.peso)).map(x => isNaN(x) ? 0 : x), a = Math.min(...p), b = Math.max(...p);
+  return !b ? '' : a === b ? String(a) : a + '-' + b;
+};
+const ripSto = l => { const r = l.sets.map(x => Number(x.rip) || 0); return stoDens(l) ? `${r[0]} rip` : r.every(x => x === r[0]) ? `${r.length} serie × ${r[0]} rip` : `${r.join('/')} rip`; };
+const infoSto = l => `${[pesiSto(l) ? esc(pesiSto(l)) + ' kg' : '', esc(ripSto(l))].filter(Boolean).join(' · ')} <span class="mu">(${fmt(durataTot(l))})</span>`;
+let delPend = null, delTimer = null, histOpen = new Set(); /* righe aperte, per id */
 function vStoria() {
+  D.log.forEach(l => { if (!l.id) l.id = 'l' + Math.random().toString(36).slice(2, 10); });
   const opts = `<option value="daily" ${hist === 'daily' ? 'selected' : ''}>Daily</option>` + D.schede.map(s => `<option value="${s.id}" ${hist === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('');
   const schedaDi = id => D.schede.find(s => s.es.some(e => e.id === id));
   const voci = D.log.map((l, i) => [l, i]).filter(([l]) => {
@@ -709,11 +714,10 @@ function vStoria() {
     html += `<h2 class="gd">${esc(gruppo.data.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long', year: anno}))}<span class="sc"> · ${esc(gruppo.scheda)}</span></h2><div class="card grp">`;
     if (gruppo.chiave === 'daily') gruppo.voci.sort((a, b) => D.daily.es.findIndex(e => e.id === a[0].esId) - D.daily.es.findIndex(e => e.id === b[0].esId));
     gruppo.voci.forEach(([l, i]) => {
-      const conf = delPend === i, nome = (getEs(l.esId) || l).nome, peso = pesi(l);
-      const info = [peso ? `${esc(peso)} kg` : '', esc(ripTxt(l)), `(${fmt(durataTot(l))})`].filter(Boolean).join(' · ');
-      const dens = l.tipo === 'density';
+      const conf = delPend === i, nome = (getEs(l.esId) || l).nome;
+      const dens = stoDens(l);
       const sets = l.sets.map((s, si) => `<div class="set${dens ? ' c4' : ''}"><b>Serie ${si + 1}</b><input class="mini" type="number" inputmode="numeric" aria-label="Ripetizioni serie ${si + 1}" value="${s.rip ?? ''}" onchange="modLogSet(${i},${si},'rip',this.value)"><input class="mini" type="number" step="0.5" inputmode="decimal" aria-label="Peso serie ${si + 1} in kg" value="${esc(s.peso ?? l.peso ?? '')}" onchange="modLogSet(${i},${si},'peso',this.value)"><span class="mu r">${s.fine && s.inizio ? fmt(s.fine - s.inizio) : '—'}</span>${dens ? '' : `<span class="mu r">${s.pausaDopo != null ? fmt(s.pausaDopo * 1000) : '—'}</span>`}</div>`).join('');
-      html += `<details class="history-item" ${histOpen.has(i) ? 'open' : ''} ontoggle="toggleStorico(${i},this.open)"><summary><span class="history-toggle" aria-hidden="true">›</span><span class="history-summary"><span class="history-line"><span class="history-name">${esc(nome)}</span><span class="history-info">${info}</span></span></span></summary><div class="history-detail">${sets ? `<div class="set h${dens ? ' c4' : ''}"><span>Serie</span><span>Rip</span><span>Kg</span><span class="r">Durata</span>${dens ? '' : '<span class="r">Pausa</span>'}</div>` + sets : '<p class="mu">Nessuna serie.</p>'}<div class="history-set-controls"><button onclick="modLogSerie(${i},-1)" ${l.sets.length <= 1 ? 'disabled' : ''}>− Serie</button><button onclick="modLogSerie(${i},1)">+ Serie</button><button class="dng" onclick="delLog(${i})">${conf ? 'Conferma' : 'Elimina'}</button></div><p class="history-save-note">Tempo totale ${fmt(durataTot(l))} · le modifiche si salvano da sole</p></div></details>`;
+      html += `<details class="history-item" ${histOpen.has(l.id) ? 'open' : ''} ontoggle="toggleStorico('${l.id}',this.open)"><summary><span class="history-toggle" aria-hidden="true">›</span><span class="history-summary"><span class="history-line"><span class="history-name">${esc(nome)}</span><span class="history-info" id="hinfo-${l.id}">${infoSto(l)}</span></span></span></summary><div class="history-detail">${sets ? `<div class="set h${dens ? ' c4' : ''}"><span>Serie</span><span>Rip</span><span>Kg</span><span class="r">Durata</span>${dens ? '' : '<span class="r">Pausa</span>'}</div>` + sets : '<p class="mu">Nessuna serie.</p>'}<div class="history-set-controls"><button class="${conf ? 'dng' : ''}" aria-label="${conf ? 'Conferma eliminazione' : 'Elimina sessione'}" onclick="delLog(${i})">${conf ? 'Conferma' : 'Elimina'}</button></div><p class="history-save-note">Tempo totale ${fmt(durataTot(l))} · le modifiche si salvano da sole</p></div></details>`;
     });
     html += '</div>';
   });
@@ -725,28 +729,12 @@ function delLog(i) {
   if (delPend === i) { D.log.splice(i, 1); delPend = null; save(); render(); return; }
   delPend = i; delTimer = setTimeout(() => { delPend = null; if (view === 'storia') render(); }, 4000); render();
 }
-function toggleStorico(i, open) { if (open) histOpen.add(i); else histOpen.delete(i); }
+function toggleStorico(id, open) { if (open) histOpen.add(id); else histOpen.delete(id); }
 function modLogSet(i, si, k, v) {
-  const l = D.log[i], s = l && l.sets[si]; if (!s) return;
-  s[k] = k === 'rip' ? (v === '' ? '' : +v) : v;
-  l.peso = l.sets[l.sets.length - 1].peso ?? l.peso;
-  save(); render();
-}
-function modLogSerie(i, dir) {
-  const l = D.log[i]; if (!l) return;
-  if (dir < 0) {
-    if (l.sets.length > 1) {
-      l.sets.pop();
-      l.durata = durataSerie(l.sets);
-    }
-  }
-  else {
-    if (l.durata == null) l.durata = durataTot(l);
-    const last = l.sets[l.sets.length - 1] || {};
-    l.sets.push({rip: last.rip ?? 0, peso: last.peso ?? l.peso ?? '', inizio: null, fine: null, pausaDopo: null});
-  }
-  l.peso = l.sets[l.sets.length - 1].peso ?? l.peso;
-  save(); render();
+  const l = D.log[i], x = l && l.sets[si]; if (!x) return;
+  if (k === 'rip') x.rip = Math.max(0, parseInt(v, 10) || 0); else x.peso = v === '' ? '' : String(v).replace(',', '.');
+  l.peso = l.sets[l.sets.length - 1].peso ?? l.peso; save();
+  const el = document.getElementById('hinfo-' + l.id); if (el) el.innerHTML = infoSto(l); /* niente render(): il focus resta sul campo */
 }
 function cardEs(e, s, ie, na, att, daily = false) {
   const off = !!e.arch, d = off ? 'disabled' : '';
